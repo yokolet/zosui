@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
+import org.w3c.dom.Text;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 
@@ -86,12 +87,22 @@ public class AttrTest {
 
     @Test
     public void testGetFirstChild() {
-        assertNull(bodyAttrs.getNamedItem("id").getFirstChild());
+        // DOM spec says an attribute cannot have children.
+        // However, on OpenJDK, attribute's value is implemented as the attribute's child node.
+        //assertNull(bodyAttrs.getNamedItem("id").getFirstChild());
+        assertNotNull(bodyAttrs.getNamedItem("id").getFirstChild());
+        assertInstanceOf(Text.class, bodyAttrs.getNamedItem("id").getFirstChild());
+        assertEquals("myBody", bodyAttrs.getNamedItem("id").getFirstChild().getNodeValue());
     }
 
     @Test
     public void testGetLastChild() {
-        assertNull(bodyAttrs.item(0).getLastChild());
+        // DOM spec says an attribute cannot have children.
+        // However, on OpenJDK, attribute's value is implemented as the attribute's child node.
+        //assertNull(bodyAttrs.item(0).getLastChild());
+        assertNotNull(bodyAttrs.getNamedItem("id").getLastChild());
+        assertInstanceOf(Text.class, bodyAttrs.getNamedItem("id").getLastChild());
+        assertEquals("myBody", bodyAttrs.getNamedItem("id").getLastChild().getNodeValue());
     }
 
     @Test
@@ -111,7 +122,10 @@ public class AttrTest {
 
     @Test
     public void testHasChildNodes() {
-        assertFalse(bodyAttrs.item(0).hasChildNodes());
+        // DOM spec says an attribute cannot have children.
+        // However, on OpenJDK, attribute's value is implemented as the attribute's child node.
+        //assertFalse(bodyAttrs.item(0).hasChildNodes());
+        assertTrue(bodyAttrs.item(0).hasChildNodes());
     }
 
     @Test
