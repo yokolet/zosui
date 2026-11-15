@@ -516,4 +516,47 @@ public class ElementTest {
             throw new RuntimeException(e);
         }
     }
+
+    @Test
+    public void testInsertBefore() {
+        String str = """
+                <ul>
+                  <li id="1">Services</li>
+                  <li id="2">Contact</li>
+                </ul>
+                """;
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            InputSource inputSource = new InputSource(new StringReader(str));
+            org.w3c.dom.Document docToBeModified = builder.parse(inputSource);
+            assertNotNull(docToBeModified);
+
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//li[@id='2']");
+            Node contact = (Node) expression.evaluate(docToBeModified, XPathConstants.NODE);
+
+            Element newItem = docToBeModified.createElement("li");
+            newItem.setAttribute("id", "3");
+            newItem.setTextContent("About");
+
+            Element ul = (Element) docToBeModified.getElementsByTagName("ul").item(0);
+            if (contact != null) {
+                ul.insertBefore(newItem, contact);
+            }
+
+            NodeList nodeList = docToBeModified.getElementsByTagName("li");
+            assertEquals(3, nodeList.getLength());
+            assertEquals("About", nodeList.item(1).getTextContent());
+        } catch (ParserConfigurationException e) {
+            throw new RuntimeException(e);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        } catch (SAXException e) {
+            throw new RuntimeException(e);
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
 }

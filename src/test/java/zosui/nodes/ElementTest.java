@@ -444,4 +444,35 @@ public class ElementTest {
             throw new RuntimeException(e);
         }
     }
+
+    @Test
+    public void testInsertBefore() {
+        String str = """
+                <ul>
+                  <li id="1">Services</li>
+                  <li id="2">Contact</li>
+                </ul>
+                """;
+        org.w3c.dom.Document docToBeModified = parser.parseInput(str, "");
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//li[@id='2']");
+            org.w3c.dom.Node contact = (Node) expression.evaluate(docToBeModified, XPathConstants.NODE);
+
+            org.w3c.dom.Element newItem = docToBeModified.createElement("li");
+            newItem.setAttribute("id", "3");
+            newItem.setTextContent("About");
+
+            org.w3c.dom.Element ul = (org.w3c.dom.Element) docToBeModified.getElementsByTagName("ul").item(0);
+            if (contact != null) {
+                ul.insertBefore(newItem, contact);
+            }
+
+            org.w3c.dom.NodeList nodeList = docToBeModified.getElementsByTagName("li");
+            assertEquals(3, nodeList.getLength());
+            assertEquals("About", nodeList.item(1).getTextContent());
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
 }

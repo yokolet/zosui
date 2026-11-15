@@ -453,13 +453,13 @@ public class Document extends Element implements org.w3c.dom.Document {
      not present
      @param title string to set as title
      */
-//    public void title(String title) {
-//        Validate.notNull(title);
-//        Element titleEl = head().selectFirst(titleEval);
-//        if (titleEl == null) // add to head
-//            titleEl = head().appendElement("title");
-//        titleEl.text(title);
-//    }
+    public void title(String title) {
+        Validate.notNull(title);
+        Element titleEl = head().selectFirst(titleEval);
+        if (titleEl == null) // add to head
+            titleEl = head().appendElement("title");
+        titleEl.text(title);
+    }
 
     /**
      Create a new Element, with this document's base uri. Does not make the new element a child of this document.

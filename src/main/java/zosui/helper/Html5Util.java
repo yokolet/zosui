@@ -1,5 +1,6 @@
 package zosui.helper;
 
+import zosui.nodes.LeafNode;
 import zosui.nodes.Node;
 
 import java.util.Set;
@@ -30,6 +31,7 @@ public final class Html5Util {
     private static Set<String> optgroupChildren = Set.of("option");
 
     public static boolean isValidChild(Node parent, Node child) {
+        if (child instanceof LeafNode) { return true; }
         String parentName = parent.getNodeName().toLowerCase();
         String childName = child.getNodeName().toLowerCase();
         return switch (parentName) {
