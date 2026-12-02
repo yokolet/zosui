@@ -16,6 +16,7 @@ import org.w3c.dom.ProcessingInstruction;
 import org.w3c.dom.Text;
 
 import zosui.helper.DataUtil;
+import zosui.helper.Html5Util;
 import zosui.helper.Validate;
 import zosui.internal.QuietAppendable;
 import zosui.internal.StringUtil;
@@ -520,10 +521,10 @@ public class Document extends Element implements org.w3c.dom.Document {
      @param charset Charset
      @see OutputSettings#charset(java.nio.charset.Charset)
      */
-//    public void charset(Charset charset) {
-//        outputSettings.charset(charset);
-//        ensureMetaCharsetElement();
-//    }
+    public void charset(Charset charset) {
+        outputSettings.charset(charset);
+        ensureMetaCharsetElement();
+    }
 
     /**
      Get the output character set of this Document. This method is equivalent to {@link OutputSettings#charset()}.
@@ -552,23 +553,27 @@ public class Document extends Element implements org.w3c.dom.Document {
         return clone;
     }
 
-//    private void ensureMetaCharsetElement() {
-//        OutputSettings.Syntax syntax = outputSettings().syntax();
-//
-//        if (syntax == OutputSettings.Syntax.html) {
-//            Element metaCharset = selectFirst("meta[charset]");
-//            if (metaCharset != null) {
-//                metaCharset.attr("charset", charset().displayName());
-//            } else {
-//                head().appendElement("meta").attr("charset", charset().displayName());
-//            }
-//            select("meta[name=charset]").remove(); // Remove obsolete elements
-//        } else if (syntax == OutputSettings.Syntax.xml) {
-//            XmlDeclaration decl = ensureXmlDecl();
-//            decl.attr("version", "1.0");
-//            decl.attr("encoding", charset().displayName());
-//        }
-//    }
+    private void ensureMetaCharsetElement() {
+        OutputSettings.Syntax syntax = outputSettings().syntax();
+
+        if (syntax == OutputSettings.Syntax.html) {
+            Element metaCharsetElement = Html5Util.selectFirstElement(this, "//meta[@charset]");
+            if (metaCharsetElement != null) {
+                metaCharsetElement.attr("charset", charset().displayName());
+            } else {
+                head().appendElement("meta").attr("charset", charset().displayName());
+            }
+            org.w3c.dom.NodeList otherMetaCharsets = Html5Util.selectElements(this, "//meta[@name='charset']");
+            for (int i = 0; i < otherMetaCharsets.getLength(); i++) {
+                Node node = (Node) otherMetaCharsets.item(i);
+                node.remove();
+            }
+        } else if (syntax == OutputSettings.Syntax.xml) {
+            XmlDeclaration decl = ensureXmlDecl();
+            decl.attr("version", "1.0");
+            decl.attr("encoding", charset().displayName());
+        }
+    }
 
     private XmlDeclaration ensureXmlDecl() {
         Node node = firstChild();

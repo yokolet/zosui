@@ -1,8 +1,10 @@
 package zosui.helper;
 
+import zosui.nodes.Element;
 import zosui.nodes.LeafNode;
 import zosui.nodes.Node;
 
+import javax.xml.xpath.*;
 import java.util.Set;
 
 public final class Html5Util {
@@ -51,5 +53,26 @@ public final class Html5Util {
             throw new ValidationException(parent.getNodeName() + " cannot have a child: " + child.getNodeName());
         }
         return true;
+    }
+
+    public static Element selectFirstElement(Element element, String expressionStr) {
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile(expressionStr);
+            org.w3c.dom.Node node = (org.w3c.dom.Node) expression.evaluate(element, XPathConstants.NODE);
+            return (Element) node;
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public static org.w3c.dom.NodeList selectElements(Element element, String expressionStr) {
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile(expressionStr);
+            return (org.w3c.dom.NodeList) expression.evaluate(element, XPathConstants.NODESET);
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
     }
 }

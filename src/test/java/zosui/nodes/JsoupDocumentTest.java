@@ -4,11 +4,9 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.NodeList;
 import zosui.helper.TextUtil;
-import zosui.nodes.Element;
 import zosui.parser.ParseSettings;
 import zosui.parser.Parser;
 import zosui.parser.Tag;
-import zosui.select.Elements;
 import zosui.select.Evaluator;
 
 import javax.xml.xpath.*;
@@ -22,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 public class JsoupDocumentTest {
     private static final String charsetUtf8 = "UTF-8";
+    private static final String charsetIso8859 = "ISO-8859-1";
 
     public static File getFile(String resourceName) throws URISyntaxException {
         URL resource = JsoupDocumentTest.class.getResource(resourceName);
@@ -296,5 +295,137 @@ public class JsoupDocumentTest {
 
         assertTrue(docA.hasSameValue(docB));
         assertFalse(docA.hasSameValue(docC));
+    }
+
+    @Test
+    public void testMetaCharsetUpdateUtf8() {
+        final Document doc = createHtmlDocument("changeThis");
+        doc.charset(Charset.forName(charsetUtf8));
+
+        final String htmlCharsetUTF8 = "<html>\n" +
+                " <head>\n" +
+                "  <meta charset=\"" + charsetUtf8 + "\">\n" +
+                " </head>\n" +
+                " <body></body>\n" +
+                "</html>";
+        assertEquals(htmlCharsetUTF8, doc.toString());
+
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//meta[@charset]");
+            NodeList nodeList = (NodeList) expression.evaluate(doc, XPathConstants.NODESET);
+            assertEquals(1, nodeList.getLength());
+            Element selectedElement = (Element) nodeList.item(0);
+            assertEquals(charsetUtf8, doc.charset().name());
+            assertEquals(charsetUtf8, selectedElement.attr("charset"));
+            assertEquals(doc.charset(), doc.outputSettings().charset());
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testMetaCharsetUpdateIso8859() {
+        final Document doc = createHtmlDocument("changeThis");
+        doc.charset(Charset.forName(charsetIso8859));
+
+        final String htmlCharsetISO = "<html>\n" +
+                " <head>\n" +
+                "  <meta charset=\"" + charsetIso8859 + "\">\n" +
+                " </head>\n" +
+                " <body></body>\n" +
+                "</html>";
+        assertEquals(htmlCharsetISO, doc.toString());
+
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//meta[@charset]");
+            NodeList nodeList = (NodeList) expression.evaluate(doc, XPathConstants.NODESET);
+            assertEquals(1, nodeList.getLength());
+            Element selectedElement = (Element) nodeList.item(0);
+            assertEquals(charsetIso8859, doc.charset().name());
+            assertEquals(charsetIso8859, selectedElement.attr("charset"));
+            assertEquals(doc.charset(), doc.outputSettings().charset());
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testMetaCharsetUpdateNoCharset() {
+        final Document docNoCharset = Document.createShell("");
+        docNoCharset.charset(Charset.forName(charsetUtf8));
+
+        final String htmlCharsetUTF8 = "<html>\n" +
+                " <head>\n" +
+                "  <meta charset=\"" + charsetUtf8 + "\">\n" +
+                " </head>\n" +
+                " <body></body>\n" +
+                "</html>";
+        assertEquals(htmlCharsetUTF8, docNoCharset.toString());
+
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//meta[@charset]");
+            NodeList nodeList = (NodeList) expression.evaluate(docNoCharset, XPathConstants.NODESET);
+            assertEquals(1, nodeList.getLength());
+            Element selectedElement = (Element) nodeList.item(0);
+            assertEquals(charsetUtf8, selectedElement.attr("charset"));
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testMetaCharsetUpdateDisabled() {
+        final Document docDisabled = Document.createShell("");
+
+        final String htmlNoCharset = "<html>\n" +
+                " <head></head>\n" +
+                " <body></body>\n" +
+                "</html>";
+        assertEquals(htmlNoCharset, docDisabled.toString());
+
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//meta[@charset]");
+            NodeList nodeList = (NodeList) expression.evaluate(docDisabled, XPathConstants.NODESET);
+            assertEquals(0, nodeList.getLength());
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testMetaCharsetUpdateDisabledNoChanges() {
+        final Document doc = createHtmlDocument("dontTouch");
+
+        final String htmlCharset = "<html>\n" +
+                " <head>\n" +
+                "  <meta charset=\"dontTouch\">\n" +
+                "  <meta name=\"charset\" content=\"dontTouch\">\n" +
+                " </head>\n" +
+                " <body></body>\n" +
+                "</html>";
+        assertEquals(htmlCharset, doc.toString());
+
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//meta[@charset]");
+            NodeList nodeList = (NodeList) expression.evaluate(doc, XPathConstants.NODESET);
+            assertEquals(1, nodeList.getLength());
+            Element selectedElement = (Element) nodeList.item(0);
+            assertNotNull(selectedElement);
+            assertEquals("dontTouch", selectedElement.attr("charset"));
+
+            expression = xPath.compile("//meta[@name=\"charset\"]");
+            nodeList = (NodeList) expression.evaluate(doc, XPathConstants.NODESET);
+            assertEquals(1, nodeList.getLength());
+            selectedElement = (Element) nodeList.item(0);
+            assertNotNull(selectedElement);
+            assertEquals("dontTouch", selectedElement.attr("content"));
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
