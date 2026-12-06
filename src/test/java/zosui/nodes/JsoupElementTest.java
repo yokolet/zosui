@@ -1,9 +1,14 @@
 package zosui.nodes;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import zosui.helper.Html5Util;
 import zosui.helper.TextUtil;
+import zosui.internal.StringUtil;
 import zosui.parser.ParseSettings;
 import zosui.parser.Parser;
 import zosui.parser.Tag;
@@ -11,6 +16,7 @@ import zosui.select.Elements;
 
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -475,5 +481,209 @@ public class JsoupElementTest {
         String html = "<html>\n <head></head>\n <body>\n  a\n  <div>\n  </div>\n </body>\n</html>";
         Document doc = Parser.parse(html, "");
         assertEquals("<html>\n <head></head>\n <body>\n  a\n  <div></div>\n </body>\n</html>", doc.html());
+    }
+
+    @Test
+    public void testFormatOutline() {
+        Document doc = Parser.parse("<title>Format test</title><div><p>Hello <span>jsoup <span>users</span></span></p><p>Good.</p></div>", "");
+        doc.outputSettings().outline(true);
+        assertEquals("<html>\n <head>\n  <title>Format test</title>\n </head>\n <body>\n  <div>\n   <p>\n    Hello\n    <span>\n     jsoup\n     <span>users</span>\n    </span>\n   </p>\n   <p>Good.</p>\n  </div>\n </body>\n</html>", doc.html());
+    }
+
+    @Test
+    public void testSetIndent() {
+        Document doc = Parser.parse("<div><p>Hello\nthere</p></div>", "");
+        doc.outputSettings().indentAmount(0);
+        assertEquals("<html>\n<head></head>\n<body>\n<div>\n<p>Hello there</p>\n</div>\n</body>\n</html>", doc.html());
+    }
+
+    @Test
+    public void testIndentLevel() {
+        StringBuilder divs = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            divs.append("<div>");
+        }
+        divs.append("Foo");
+        Document doc = Parser.parse(divs.toString(), "");
+        Document.OutputSettings settings = doc.outputSettings();
+
+        int defaultMax = 30;
+        assertEquals(defaultMax, settings.maxPaddingWidth());
+        String html = doc.html();
+        assertTrue(html.contains("\n" + StringUtil.padding(defaultMax, -1) + "<div>Foo</div>\n"));
+
+        settings.maxPaddingWidth(32);
+        assertEquals(32, settings.maxPaddingWidth());
+        html = doc.html();
+        assertTrue(html.contains("\n" + StringUtil.padding(32, -1) + "<div>Foo</div>\n"));
+
+        settings.maxPaddingWidth(-1);
+        assertEquals(-1, settings.maxPaddingWidth());
+        html = doc.html();
+        assertTrue(html.contains("\n" + StringUtil.padding(41, -1) + "<div>Foo</div>\n"));
+    }
+
+    @Test
+    public void testNotPretty() {
+        Document doc = Parser.parse("<div>   \n<p>Hello\n there\n</p></div>", "");
+        doc.outputSettings().prettyPrint(false);
+        assertEquals("<html><head></head><body><div>   \n<p>Hello\n there\n</p></div></body></html>", doc.html());
+
+        Element div = doc.getElementsByTag("div").get(0);
+        assertEquals("   \n<p>Hello\n there\n</p>", div.html());
+    }
+
+    @Test
+    public void testNotPrettyWithEnDashBody() {
+        String html = "<div><span>1:15</span>&ndash;<span>2:15</span>&nbsp;p.m.</div>";
+        Document document = Parser.parse(html, "");
+        document.outputSettings().prettyPrint(false);
+
+        assertEquals("<div><span>1:15</span>–<span>2:15</span>&nbsp;p.m.</div>", document.body().html());
+    }
+
+    @Test
+    public void testPrettyWithEnDashBody() {
+        String html = "<div><span>1:15</span>&ndash;<span>2:15</span>&nbsp;p.m.</div>";
+        Document document = Parser.parse(html, "");
+
+        assertEquals("<div>\n <span>1:15</span>–<span>2:15</span>&nbsp;p.m.\n</div>", document.body().html());
+    }
+
+    @Test
+    public void testPrettyAndOutlineWithEnDashBody() {
+        String html = "<div><span>1:15</span>&ndash;<span>2:15</span>&nbsp;p.m.</div>";
+        Document document = Parser.parse(html, "");
+        document.outputSettings().outline(true);
+
+        assertEquals("<div>\n <span>1:15</span>\n –\n <span>2:15</span>\n &nbsp;p.m.\n</div>", document.body().html());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ins", "del"})
+    public void testPrettyPrintsInlineEditsWithoutAddingWhitespace(String tagName) {
+        String inlineHtml = String.format("before<%1$s>/</%1$s>after", tagName);
+        assertRoundTripsBodyHtmlAndText(inlineHtml, inlineHtml, "before/after");
+
+        String paragraphHtml = String.format("<p>%s</p>", inlineHtml);
+        assertRoundTripsBodyHtmlAndText(paragraphHtml, paragraphHtml, "before/after");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ins", "del"})
+    public void testPrettyPrintsBlockChildrenWithinEdits(String tagName) {
+        String html = String.format("<div><%1$s><p>One</p><p>Two</p></%1$s></div>", tagName);
+        String expectedHtml = String.format("<div>\n <%1$s>\n  <p>One</p>\n  <p>Two</p>\n </%1$s>\n</div>", tagName);
+        assertRoundTripsBodyHtmlAndText(html, expectedHtml, "One Two");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dialog", "search"})
+    public void testPrettyPrintsBlockTagsWithinText(String tagName) {
+        String html = String.format("<div>before<%1$s>text</%1$s>after</div>", tagName);
+        String expectedHtml = String.format("<div>\n before\n <%1$s>text</%1$s>\n after\n</div>", tagName);
+        assertRoundTripsBodyHtmlAndText(html, expectedHtml, "before text after");
+    }
+
+    @Test
+    public void testPrettyPrintsBlockChildrenWithinAnchors() {
+        String html = "<div><a href=\"/docs\"><div><p>Link text</p></div><div>More text</div></a></div>";
+        String expectedHtml = "<div>\n <a href=\"/docs\">\n  <div>\n   <p>Link text</p>\n  </div>\n  <div>More text</div>\n </a>\n</div>";
+        assertRoundTripsBodyHtmlAndText(html, expectedHtml, "Link text More text");
+    }
+
+    @ParameterizedTest
+    @MethodSource("inlineParagraphCases")
+    public void testPrettyPrintsInlineTagsInParagraphs(String html, String expectedText) {
+        assertRoundTripsBodyHtmlAndText(html, html, expectedText);
+    }
+
+    private static Stream<Arguments> inlineParagraphCases() {
+        return Stream.of(
+                Arguments.of("<p>Read <a href=\"/docs\">the docs</a> now.</p>", "Read the docs now."),
+                Arguments.of("<p>Current price: <s>$12.00</s> $9.99</p>", "Current price: $12.00 $9.99"),
+                Arguments.of("<p>Press <button>Go</button> now.</p>", "Press Go now."),
+                Arguments.of("<p>Listen <audio controls>fallback audio</audio> now.</p>", "Listen fallback audio now."),
+                Arguments.of("<p>Watch <video controls>fallback video</video> now.</p>", "Watch fallback video now."),
+                Arguments.of("<p>Draw <canvas>fallback canvas</canvas> now.</p>", "Draw fallback canvas now."),
+                Arguments.of("<p>See <picture><img src=\"/img.png\"></picture> now.</p>", "See now."),
+                Arguments.of("<p>Hello <slot>friend</slot>.</p>", "Hello friend.")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource("textBoundaryCases")
+    public void testTextSeparatesReadableBoundaryTags(String html, String expectedText, String expectedWholeText) {
+        assertTextAndWholeText(html, expectedText, expectedWholeText);
+    }
+
+    private static Stream<Arguments> textBoundaryCases() {
+        return Stream.of(
+                Arguments.of("<p>Before<button>Go</button>after</p>", "Before Go after", "BeforeGoafter"),
+                Arguments.of("<p>Cat<img src=cat>Dog<img src=dog></p>", "Cat Dog", "CatDog"),
+                Arguments.of("<p>Cat<picture><img src=cat></picture>Dog</p>", "Cat Dog", "CatDog"),
+                Arguments.of("<p>Listen<audio controls>fallback audio</audio>now</p>", "Listen fallback audio now", "Listenfallback audionow"),
+                Arguments.of("<p>Watch<video controls>fallback video</video>now</p>", "Watch fallback video now", "Watchfallback videonow"),
+                Arguments.of("<p>Draw<canvas>fallback canvas</canvas>now</p>", "Draw fallback canvas now", "Drawfallback canvasnow"),
+                Arguments.of("<p>Chart<object>fallback object</object>now</p>", "Chart fallback object now", "Chartfallback objectnow"),
+                Arguments.of("<p>Progress<progress value=\"30\" max=\"100\">30%</progress>now</p>", "Progress 30% now", "Progress30%now"),
+                Arguments.of("<p>Meter<meter value=\"0.7\">70%</meter>now</p>", "Meter 70% now", "Meter70%now"),
+                Arguments.of("<p>Choose<select><option>One</option><option>Two</option></select>now</p>", "Choose One Two now", "ChooseOneTwonow"),
+                Arguments.of("<p>Edit<textarea>Hello</textarea>now</p>", "Edit Hello now", "EditHellonow"),
+                Arguments.of("<p>Calc<output>42</output>now</p>", "Calc 42 now", "Calc42now")
+        );
+    }
+
+    @Test
+    public void testBoundaryTagsDoNotSynthesizeAttributeText() {
+        assertTextAndWholeText("<p>Field<input value=\"Hello\">now</p>", "Field now", "Fieldnow");
+        assertTextAndWholeText("<p>Image<img alt=\"Logo\">now</p>", "Image now", "Imagenow");
+        assertTextAndWholeText("<p>Clip<iframe src=\"/clip\"></iframe>now</p>", "Clip now", "Clipnow");
+    }
+
+    @ParameterizedTest
+    @MethodSource("inlineBlockWrapperCases")
+    public void testTextSeparatesInlineWrapperWithBlockChildren(String html, String expectedText) {
+        Document doc = Parser.parse(html, "");
+        assertEquals(expectedText, doc.body().text());
+
+        Document reparsed = Parser.parse(doc.body().html(), "");
+        assertEquals(expectedText, reparsed.text());
+    }
+
+    private static Stream<Arguments> inlineBlockWrapperCases() {
+        return Stream.of(
+                Arguments.of("<div>Before<ins><p>One</p></ins>After</div>", "Before One After"),
+                Arguments.of("<div>Before<del><p>One</p></del>After</div>", "Before One After"),
+                Arguments.of("<div>Before<a href=\"/docs\"><div>One</div></a>After</div>", "Before One After")
+        );
+    }
+
+    public static void assertRoundTripsBodyHtmlAndText(String html, String expectedBodyHtml, String expectedText) {
+        Document parsed = Parser.parse(html, "");
+        String printed = parsed.body().html();
+        assertEquals(expectedBodyHtml, printed);
+
+        Document reparsed = Parser.parse(printed, "");
+        assertEquals(expectedText, reparsed.text());
+    }
+
+    private static void assertTextAndWholeText(String html, String expectedText, String expectedWholeText) {
+        Document doc = Parser.parse(html, "");
+        assertEquals(expectedText, doc.body().text());
+        assertEquals(expectedWholeText, doc.body().wholeText());
+    }
+
+    @Test
+    public void testBasicFormats() {
+        String html = "<span>0</span>.<div><span>1</span>-<span>2</span><p> <span>3</span>-<span>4</span><div> 5 </div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals(
+                "<span>0</span>.\n" +
+                        "<div>\n" +
+                        " <span>1</span>-<span>2</span>\n" +
+                        " <p><span>3</span>-<span>4</span></p>\n" +
+                        " <div>5</div>\n" +
+                        "</div>", doc.body().html());
     }
 }
