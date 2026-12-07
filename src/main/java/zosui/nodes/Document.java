@@ -476,11 +476,6 @@ public class Document extends Element implements org.w3c.dom.Document {
         return element;
     }
 
-    @Override
-    public String outerHtml() {
-        return super.html(); // no outer wrapper tag
-    }
-
     /** Append the HTML of this Document to the supplied {@link QuietAppendable}. */
     @Override
     protected void outerHtml(QuietAppendable accum) {
