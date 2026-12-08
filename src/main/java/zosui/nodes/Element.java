@@ -2281,9 +2281,9 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
         }
     }
 
-    void reindexChildren() {
+    void reindexChildren(int start) {
         final int size = childNodes.size();
-        for (int i = 0; i < size; i++) {
+        for (int i = start; i < size; i++) {
             childNodes.get(i).setSiblingIndex(i);
         }
         childNodes.validChildren = true;

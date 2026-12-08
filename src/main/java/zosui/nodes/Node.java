@@ -811,7 +811,7 @@ public abstract class Node implements org.w3c.dom.Node, Cloneable {
                 while (i-- > 0) {
                     children[i].setParentNodeUnchecked(parent);
                 }
-                parent.invalidateChildren();
+                if (parent.hasValidChildren()) { parent.reindexChildren(index); }
                 return;
             }
         }
@@ -820,7 +820,8 @@ public abstract class Node implements org.w3c.dom.Node, Cloneable {
             child.setParentNodeUnchecked(parent);
         }
         nodes.addAll(index, Arrays.asList(children));
-        ((Element) this).invalidateChildren();
+        // detaching incoming siblings may have invalidated the unchanged prefix
+        if (parent.hasValidChildren()) { parent.reindexChildren(index); }
     }
     
     protected void reparentChild(Node child) {
@@ -884,7 +885,7 @@ public abstract class Node implements org.w3c.dom.Node, Cloneable {
      */
     public int siblingIndex() {
         if (parentNode != null && !parentNode.childNodes.validChildren)
-            parentNode.reindexChildren();
+            parentNode.reindexChildren(0);
 
         return siblingIndex;
     }
