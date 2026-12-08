@@ -15,9 +15,7 @@ import zosui.parser.Tag;
 import zosui.select.Elements;
 
 import java.nio.charset.StandardCharsets;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,6 +23,39 @@ import static zosui.parser.Parser.NamespaceHtml;
 
 public class JsoupElementTest {
     private final String reference = "<div id=div1><p>Hello</p><p>Another <b>element</b></p><div id=div2><img src=foo.png></div></div>";
+
+    public static void assertRoundTripsBodyHtmlAndText(String html, String expectedBodyHtml, String expectedText) {
+        Document parsed = Parser.parse(html, "");
+        String printed = parsed.body().html();
+        assertEquals(expectedBodyHtml, printed);
+
+        Document reparsed = Parser.parse(printed, "");
+        assertEquals(expectedText, reparsed.text());
+    }
+
+    private static void assertTextAndWholeText(String html, String expectedText, String expectedWholeText) {
+        Document doc = Parser.parse(html, "");
+        assertEquals(expectedText, doc.body().text());
+        assertEquals(expectedWholeText, doc.body().wholeText());
+    }
+
+    private static void assertStoredSiblingIndexes(Element parent) {
+        for (int i = 0; i < parent.childNodeSize(); i++) {
+            Node child = parent.childNode(i);
+            assertEquals(i, child.siblingIndex);
+            assertSame(parent, child.parent());
+        }
+    }
+
+    /**
+     Checks classNames() output order for a single raw class attribute value.
+     */
+    private static void assertClassNames(String classAttr, String... expected) {
+        Element div = new Element("div");
+        if (classAttr != null)
+            div.attr("class", classAttr);
+        assertArrayEquals(expected, div.classNames().toArray());
+    }
 
     @Test
     public void testId() {
@@ -662,21 +693,6 @@ public class JsoupElementTest {
         );
     }
 
-    public static void assertRoundTripsBodyHtmlAndText(String html, String expectedBodyHtml, String expectedText) {
-        Document parsed = Parser.parse(html, "");
-        String printed = parsed.body().html();
-        assertEquals(expectedBodyHtml, printed);
-
-        Document reparsed = Parser.parse(printed, "");
-        assertEquals(expectedText, reparsed.text());
-    }
-
-    private static void assertTextAndWholeText(String html, String expectedText, String expectedWholeText) {
-        Document doc = Parser.parse(html, "");
-        assertEquals(expectedText, doc.body().text());
-        assertEquals(expectedWholeText, doc.body().wholeText());
-    }
-
     @Test
     public void testBasicFormats() {
         String html = "<span>0</span>.<div><span>1</span>-<span>2</span><p> <span>3</span>-<span>4</span><div> 5 </div>";
@@ -1210,5 +1226,241 @@ public class JsoupElementTest {
             fail("Should throw index out of bounds");
         } catch (IndexOutOfBoundsException e) {
         }
+    }
+
+    @Test
+    public void testMoveByAppend() {
+        // test for https://github.com/jhy/jsoup/issues/239
+        // can empty an element and append its children to another element
+        Document doc = Parser.parse("<div id=1>Text <p>One</p> Text <p>Two</p></div><div id=2></div>", "");
+        Element div1 = doc.getElementsByTag("div").get(0);
+        Element div2 = doc.getElementsByTag("div").get(1);
+
+        assertEquals(4, div1.childNodeSize());
+        List<Node> children = div1.childNodes();
+        assertEquals(4, children.size());
+
+        div2.insertChildren(0, children);
+
+        assertEquals(4, children.size()); // children is NOT backed by div1.childNodes but a wrapper, so should still be 4 (but re-parented)
+        assertEquals(0, div1.childNodeSize());
+        assertEquals(4, div2.childNodeSize());
+        assertEquals("<div id=\"1\"></div>\n<div id=\"2\">\n Text\n <p>One</p>\n Text\n <p>Two</p>\n</div>", doc.body().html());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 3})
+    public void testIndexedInsertionPreservesValidSiblingIndexes(int index) {
+        Element parent = new Element("div");
+        parent.appendElement("p");
+        parent.appendElement("p");
+        parent.appendElement("p");
+        assertTrue(parent.hasValidChildren());
+        Node text = new TextNode("text");
+        Element span = new Element("span");
+
+        parent.insertChildren(index, text, span);
+
+        assertTrue(parent.hasValidChildren());
+        assertSame(text, parent.childNode(index));
+        assertSame(span, parent.childNode(index + 1));
+        assertStoredSiblingIndexes(parent);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testRepeatedInsertionBeforeTablePreservesValidSiblingIndexes(boolean followingSibling) {
+        Element parent = new Element("div");
+        Element prefix = parent.appendElement("p");
+        Element table = parent.appendElement("table");
+        Element tail = followingSibling ? parent.appendElement("p") : null;
+
+        for (int i = 0; i < 32; i++) {
+            Element input = new Element("input");
+            table.before(input);
+
+            // check stored indexes before navigation could repair them
+            assertTrue(parent.hasValidChildren());
+            assertSame(prefix, parent.childNode(0));
+            assertEquals(i + 1, input.siblingIndex);
+            assertEquals(i + 2, table.siblingIndex);
+            assertSame(input, table.previousSibling());
+            assertSame(tail, table.nextSibling());
+            assertStoredSiblingIndexes(parent);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testBulkChildTransferPreservesDestinationIndexValidity(boolean invalidDestination) {
+        Element source = new Element("div").appendText("text");
+        source.appendElement("span");
+        List<Node> children = source.childNodes();
+        Element destination = new Element("div");
+        Element first = destination.appendElement("p");
+        destination.appendElement("p");
+        destination.appendElement("p");
+        if (invalidDestination) first.remove();
+
+        destination.insertChildren(1, children);
+
+        assertEquals(0, source.childNodeSize());
+        assertEquals(!invalidDestination, destination.hasValidChildren());
+        assertSame(children.get(0), destination.childNode(1));
+        assertSame(children.get(1), destination.childNode(2));
+        if (invalidDestination) {
+            assertEquals(0, destination.childNode(0).siblingIndex());
+            assertTrue(destination.hasValidChildren());
+        }
+        assertStoredSiblingIndexes(destination);
+    }
+
+    @Test
+    public void testIndexedInsertionLeavesExistingInvalidIndexesForRepair() {
+        Element parent = new Element("div");
+        Element first = parent.appendElement("p");
+        Element second = parent.appendElement("p");
+        Element last = parent.appendElement("p");
+        first.remove();
+        Element input = new Element("input");
+
+        parent.insertChildren(1, input);
+
+        assertFalse(parent.hasValidChildren());
+        assertSame(second, parent.childNode(0));
+        assertSame(input, parent.childNode(1));
+        assertSame(last, parent.childNode(2));
+        assertEquals(0, second.siblingIndex());
+        assertTrue(parent.hasValidChildren());
+        assertStoredSiblingIndexes(parent);
+    }
+
+    @Test
+    public void testIndexedSiblingMoveLeavesIndexesForRepair() {
+        Element parent = new Element("div");
+        Element first = parent.appendElement("p");
+        Element second = parent.appendElement("p");
+        Element third = parent.appendElement("p");
+        Element last = parent.appendElement("p");
+
+        parent.insertChildren(1, third);
+
+        // detaching the incoming sibling invalidates indexes before insertion
+        assertFalse(parent.hasValidChildren());
+        assertSame(first, parent.childNode(0));
+        assertSame(third, parent.childNode(1));
+        assertSame(second, parent.childNode(2));
+        assertSame(last, parent.childNode(3));
+        assertEquals(1, third.siblingIndex());
+        assertTrue(parent.hasValidChildren());
+        assertStoredSiblingIndexes(parent);
+    }
+
+    @Test
+    public void testInsertChildrenArgumentValidation() {
+        Document doc = Parser.parse("<div id=1>Text <p>One</p> Text <p>Two</p></div><div id=2></div>", "");
+        Element div1 = doc.getElementsByTag("div").get(0);
+        Element div2 = doc.getElementsByTag("div").get(1);
+        List<Node> children = div1.childNodes();
+
+        try {
+            div2.insertChildren(6, children);
+            fail();
+        } catch (IllegalArgumentException e) {
+        }
+
+        try {
+            div2.insertChildren(-5, children);
+            fail();
+        } catch (IllegalArgumentException e) {
+        }
+
+        try {
+            div2.insertChildren(0, (Collection<? extends Node>) null);
+            fail();
+        } catch (IllegalArgumentException e) {
+        }
+    }
+
+    @Test
+    public void testInsertChildrenAtPosition() {
+        Document doc = Parser.parse("<div id=1>Text1 <p>One</p> Text2 <p>Two</p></div><div id=2>Text3 <p>Three</p></div>", "");
+        Element div1 = doc.getElementsByTag("div").get(0);
+        Elements p1s = div1.getElementsByTag("p");
+        Element div2 = doc.getElementsByTag("div").get(1);
+
+        assertEquals(2, div2.childNodeSize());
+        div2.insertChildren(-1, p1s);
+        assertEquals(2, div1.childNodeSize()); // moved two out
+        assertEquals(4, div2.childNodeSize());
+        assertEquals(3, p1s.get(1).siblingIndex()); // should be last
+
+        List<Node> els = new ArrayList<>();
+        Element el1 = new Element(Tag.valueOf("span"), "").text("Span1");
+        Element el2 = new Element(Tag.valueOf("span"), "").text("Span2");
+        TextNode tn1 = new TextNode("Text4");
+        els.add(el1);
+        els.add(el2);
+        els.add(tn1);
+
+        assertNull(el1.parent());
+        div2.insertChildren(-2, els);
+        assertEquals(div2, el1.parent());
+        assertEquals(7, div2.childNodeSize());
+        assertEquals(3, el1.siblingIndex());
+        assertEquals(4, el2.siblingIndex());
+        assertEquals(5, tn1.siblingIndex());
+    }
+
+    @Test
+    public void testInsertChildrenAsCopy() {
+        Document doc = Parser.parse("<div id=1>Text <p>One</p> Text <p>Two</p></div><div id=2></div>", "");
+        Element div1 = doc.getElementsByTag("div").get(0);
+        Element div2 = doc.getElementsByTag("div").get(1);
+        Elements ps = doc.getElementsByTag("p").clone();
+        ps.first().text("One cloned");
+        div2.insertChildren(-1, ps);
+
+        assertEquals(4, div1.childNodeSize()); // not moved -- cloned
+        assertEquals(2, div2.childNodeSize());
+        assertEquals(
+                "<div id=\"1\">\n Text\n <p>One</p>\n Text\n <p>Two</p>\n</div>\n<div id=\"2\">\n <p>One cloned</p>\n <p>Two</p>\n</div>",
+                doc.body().html()
+        );
+    }
+
+    @Test
+    public void testClassNames() {
+        Document doc = Parser.parse("<div class=\"c1 c2\">C</div>", "");
+        Element div = doc.getElementsByTag("div").get(0);
+
+        assertEquals("c1 c2", div.className());
+
+        final Set<String> set1 = div.classNames();
+        final Object[] arr1 = set1.toArray();
+        assertEquals(2, arr1.length);
+        assertEquals("c1", arr1[0]);
+        assertEquals("c2", arr1[1]);
+
+        // Changes to the set should not be reflected in the Elements getters
+        set1.add("c3");
+        assertEquals(2, div.classNames().size());
+        assertEquals("c1 c2", div.className());
+
+        // Update the class names to a fresh set
+        final Set<String> newSet = new LinkedHashSet<>(3);
+        newSet.addAll(set1);
+        newSet.add("c3");
+
+        div.classNames(newSet);
+
+        assertEquals("c1 c2 c3", div.className());
+
+        final Set<String> set2 = div.classNames();
+        final Object[] arr2 = set2.toArray();
+        assertEquals(3, arr2.length);
+        assertEquals("c1", arr2[0]);
+        assertEquals("c2", arr2[1]);
+        assertEquals("c3", arr2[2]);
     }
 }
