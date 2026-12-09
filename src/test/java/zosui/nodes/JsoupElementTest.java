@@ -13,9 +13,12 @@ import zosui.parser.ParseSettings;
 import zosui.parser.Parser;
 import zosui.parser.Tag;
 import zosui.select.Elements;
+import zosui.select.NodeFilter;
+import zosui.select.NodeVisitor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,13 +51,39 @@ public class JsoupElementTest {
     }
 
     /**
-     Checks classNames() output order for a single raw class attribute value.
+     * Checks classNames() output order for a single raw class attribute value.
      */
     private static void assertClassNames(String classAttr, String... expected) {
         Element div = new Element("div");
         if (classAttr != null)
             div.attr("class", classAttr);
         assertArrayEquals(expected, div.classNames().toArray());
+    }
+
+    /**
+     * Checks classList() output order for a single raw class attribute value.
+     */
+    private static void assertClassList(String classAttr, String... expected) {
+        Element div = new Element("div");
+        if (classAttr != null)
+            div.attr("class", classAttr);
+        assertArrayEquals(expected, div.classList().toArray());
+    }
+
+    private static void validateScriptContents(String src, Element el) {
+        assertEquals("", el.text()); // it's not text
+        assertEquals("", el.ownText());
+        assertEquals("", el.wholeText());
+        assertEquals(src, el.html());
+        assertEquals(src, el.data());
+    }
+
+    private static void validateXmlScriptContents(Element el) {
+        assertEquals("var foo = 5 < 2; var bar = 1 && 2;", el.text());
+        assertEquals("var foo = 5 < 2; var bar = 1 && 2;", el.ownText());
+        assertEquals("var foo = 5 < 2;\nvar bar = 1 && 2;", el.wholeText());
+        assertEquals("var foo = 5 &lt; 2;\nvar bar = 1 &amp;&amp; 2;", el.html());
+        assertEquals("", el.data());
     }
 
     @Test
@@ -208,7 +237,7 @@ public class JsoupElementTest {
         String wholeText = doc.wholeText();
 
         assertEquals("One Two Three Four", text);
-        assertEquals("OneTwoThreeFour",wholeText);
+        assertEquals("OneTwoThreeFour", wholeText);
 
         h = "<span>One</span><span>Two</span>";
         doc = Parser.parse(h, "");
@@ -360,7 +389,7 @@ public class JsoupElementTest {
         Document doc = Parser.parse("<meta http-equiv=content-type value=utf8 id=1> <meta name=foo content=bar id=2> <div http-equiv=content-type value=utf8 id=3>", "");
         org.w3c.dom.NodeList nodeList = Html5Util.selectElements(doc, "//meta[@http-equiv='content-type' or @charset]");
         assertEquals(1, nodeList.getLength());
-        assertEquals("1", ((Element)nodeList.item(0)).id());
+        assertEquals("1", ((Element) nodeList.item(0)).id());
     }
 
     @Test
@@ -814,7 +843,7 @@ public class JsoupElementTest {
         Document doc = Parser.parse("<div id=1><p>Hello</p></div>", "");
         Element div = doc.getElementById("1");
         div.appendText(" there & now >");
-        assertEquals ("Hello there & now >", div.text());
+        assertEquals("Hello there & now >", div.text());
         assertEquals("<p>Hello</p>there &amp; now &gt;", TextUtil.stripNewlines(div.html()));
     }
 
@@ -964,7 +993,7 @@ public class JsoupElementTest {
         Element i = doc.getElementsByTag("i").first();
         i.wrap("<div id=id1></div> quite");
         assertEquals("div", i.parent().tagName());
-        assertEquals("<p>Hello\n <div id=\"id1\">\n  <i>there</i>\n </div>\n quite now.</p>",(doc.body().html()));
+        assertEquals("<p>Hello\n <div id=\"id1\">\n  <i>there</i>\n </div>\n quite now.</p>", (doc.body().html()));
         // gives us a TextNode seq of "quite" and " now"; make sure not to collapse to "quitenow" when pretty print.
     }
 
@@ -1462,5 +1491,759 @@ public class JsoupElementTest {
         assertEquals("c1", arr2[0]);
         assertEquals("c2", arr2[1]);
         assertEquals("c3", arr2[2]);
+    }
+
+    @Test
+    public void classNamesHandlesRoughWhitespaceAndDuplicates() {
+        // Verifies classNames() uses HTML ASCII whitespace while handling rough class attributes.
+        assertClassNames(null);
+        assertClassNames("");
+        assertClassNames(" \t\n\r\f ");
+        assertClassNames("alpha", "alpha");
+        assertClassNames("  alpha  ", "alpha");
+        assertClassNames("alpha beta gamma", "alpha", "beta", "gamma");
+        assertClassNames("alpha  beta    gamma", "alpha", "beta", "gamma");
+        assertClassNames("alpha\tbeta\n\rgamma", "alpha", "beta", "gamma");
+        assertClassNames("alpha\r\nbeta\r\n\r\ngamma", "alpha", "beta", "gamma");
+        assertClassNames("alpha\fbeta\f\f gamma", "alpha", "beta", "gamma");
+        assertClassNames("alpha\u000Bbeta gamma", "alpha\u000Bbeta", "gamma");
+        assertClassNames("alpha beta alpha gamma beta", "alpha", "beta", "gamma");
+        assertClassNames("alpha\u00A0beta gamma", "alpha\u00A0beta", "gamma");
+    }
+
+    @Test
+    public void testClassListReturnsRawTokens() {
+        // Verifies classList() uses HTML ASCII whitespace while preserving duplicate tokens.
+        assertClassList(null);
+        assertClassList("");
+        assertClassList(" \t\n\r\f ");
+        assertClassList("alpha", "alpha");
+        assertClassList("  alpha  ", "alpha");
+        assertClassList("alpha beta gamma", "alpha", "beta", "gamma");
+        assertClassList("alpha  beta    gamma", "alpha", "beta", "gamma");
+        assertClassList("alpha\tbeta\n\rgamma", "alpha", "beta", "gamma");
+        assertClassList("alpha\r\nbeta\r\n\r\ngamma", "alpha", "beta", "gamma");
+        assertClassList("alpha\fbeta\f\f gamma", "alpha", "beta", "gamma");
+        assertClassList("alpha\u000Bbeta gamma", "alpha\u000Bbeta", "gamma");
+        assertClassList("alpha beta alpha gamma beta", "alpha", "beta", "alpha", "gamma", "beta");
+        assertClassList("alpha\u00A0beta gamma", "alpha\u00A0beta", "gamma");
+    }
+
+    @Test
+    public void testClassListIsImmutable() {
+        // Checks classList() returns immutable snapshots for empty, single, and multi-token results.
+        Element empty = new Element("div");
+        Element single = new Element("div").attr("class", "alpha");
+        Element multiple = new Element("div").attr("class", "alpha beta");
+
+        assertThrows(UnsupportedOperationException.class, () -> empty.classList().add("gamma"));
+        assertThrows(UnsupportedOperationException.class, () -> single.classList().add("gamma"));
+        assertThrows(UnsupportedOperationException.class, () -> multiple.classList().add("gamma"));
+    }
+
+    @Test
+    public void testHashAndEqualsAndValue() {
+        String doc1 = "<div id=1><p class=one>One</p><p class=one>One</p><p class=one>Two</p><p class=two>One</p></div>" +
+                "<div id=2><p class=one>One</p><p class=one>One</p><p class=one>Two</p><p class=two>One</p></div>";
+        Document doc = Parser.parse(doc1, "");
+        Elements els = doc.getElementsByTag("p");
+
+        assertEquals(8, els.size());
+        Element e0 = els.get(0);
+        Element e1 = els.get(1);
+        Element e2 = els.get(2);
+        Element e3 = els.get(3);
+        Element e4 = els.get(4);
+        Element e5 = els.get(5);
+        Element e6 = els.get(6);
+        Element e7 = els.get(7);
+
+        assertTrue(e0.hasSameValue(e1));
+        assertTrue(e0.hasSameValue(e4));
+        assertTrue(e0.hasSameValue(e5));
+        assertNotEquals(e0, e2);
+        assertFalse(e0.hasSameValue(e2));
+        assertFalse(e0.hasSameValue(e3));
+        assertFalse(e0.hasSameValue(e6));
+        assertFalse(e0.hasSameValue(e7));
+
+        assertEquals(e0.hashCode(), e0.hashCode());
+        assertNotEquals(e0.hashCode(), (e2.hashCode()));
+        assertNotEquals(e0.hashCode(), (e3).hashCode());
+        assertNotEquals(e0.hashCode(), (e6).hashCode());
+        assertNotEquals(e0.hashCode(), (e7).hashCode());
+    }
+
+    @Test
+    public void testRelativeUrls() {
+        String html = "<body><a href='./one.html'>One</a> <a href='two.html'>two</a> <a href='../three.html'>Three</a> <a href='//example2.com/four/'>Four</a> <a href='https://example2.com/five/'>Five</a> <a>Six</a> <a href=''>Seven</a>";
+        Document doc = Parser.parse(html, "http://example.com/bar/");
+        Elements els = doc.getElementsByTag("a");
+
+        assertEquals("http://example.com/bar/one.html", els.get(0).absUrl("href"));
+        assertEquals("http://example.com/bar/two.html", els.get(1).absUrl("href"));
+        assertEquals("http://example.com/three.html", els.get(2).absUrl("href"));
+        assertEquals("http://example2.com/four/", els.get(3).absUrl("href"));
+        assertEquals("https://example2.com/five/", els.get(4).absUrl("href"));
+        assertEquals("", els.get(5).absUrl("href"));
+        assertEquals("http://example.com/bar/", els.get(6).absUrl("href"));
+    }
+
+    @Test
+    public void testRelativeIdnUrls() {
+        String idn = "https://www.测试.测试/";
+        String idnFoo = idn + "foo.html?bar";
+
+        Document doc = Parser.parse("<a href=''>One</a><a href='/bar.html?qux'>Two</a>", idnFoo);
+        Elements els = doc.getElementsByTag("a");
+        Element one = els.get(0);
+        Element two = els.get(1);
+        String hrefOne = one.absUrl("href");
+        String hrefTwo = two.absUrl("href");
+        assertEquals(idnFoo, hrefOne);
+        assertEquals("https://www.测试.测试/bar.html?qux", hrefTwo);
+    }
+
+    @Test
+    public void testAppendMustCorrectlyMoveChildrenInsideOneParentElement() {
+        Document doc = new Document("");
+        Element body = doc.appendElement("body");
+        body.appendElement("div1");
+        body.appendElement("div2");
+        final Element div3 = body.appendElement("div3");
+        div3.text("Check");
+        final Element div4 = body.appendElement("div4");
+
+        ArrayList<Element> toMove = new ArrayList<>();
+        toMove.add(div3);
+        toMove.add(div4);
+
+        body.insertChildren(0, toMove);
+
+        String result = doc.toString().replaceAll("\\s+", "");
+        assertEquals("<body><div3>Check</div3><div4></div4><div1></div1><div2></div2></body>", result);
+    }
+
+    @Test
+    public void testChainedRemoveAttributes() {
+        String html = "<a one two three four>Text</a>";
+        Document doc = Parser.parse(html, "");
+        Element a = doc.getElementsByTag("a").first();
+        a
+                .removeAttr("zero")
+                .removeAttr("one")
+                .removeAttr("two")
+                .removeAttr("three")
+                .removeAttr("four")
+                .removeAttr("five");
+        assertEquals("<a>Text</a>", a.outerHtml());
+    }
+
+    @Test
+    public void testLoopedRemoveAttributes() {
+        String html = "<a one two three four>Text</a><p foo>Two</p>";
+        Document doc = Parser.parse(html, "");
+        for (Element el : doc.getAllElements()) {
+            el.clearAttributes();
+        }
+
+        assertEquals("<a>Text</a>\n<p>Two</p>", doc.body().html());
+    }
+
+    @Test
+    public void testChildrenElements() {
+        String html = "<div><p><a>One</a></p><p><a>Two</a></p>Three</div><span>Four</span><foo></foo><img>";
+        Document doc = Parser.parse(html, "");
+        Element div = doc.getElementsByTag("div").first();
+        Element p = doc.getElementsByTag("p").first();
+        Element span = doc.getElementsByTag("span").first();
+        Element foo = doc.getElementsByTag("foo").first();
+        Element img = doc.getElementsByTag("img").first();
+
+        Elements docChildren = div.children();
+        assertEquals(2, docChildren.size());
+        assertEquals("<p><a>One</a></p>", docChildren.get(0).outerHtml());
+        assertEquals("<p><a>Two</a></p>", docChildren.get(1).outerHtml());
+        assertEquals(3, div.childNodes().size());
+        assertEquals("Three", div.childNodes().get(2).outerHtml());
+
+        assertEquals(1, p.children().size());
+        assertEquals("One", p.children().text());
+
+        assertEquals(0, span.children().size());
+        assertEquals(1, span.childNodes().size());
+        assertEquals("Four", span.childNodes().get(0).outerHtml());
+
+        assertEquals(0, foo.children().size());
+        assertEquals(0, foo.childNodes().size());
+        assertEquals(0, img.children().size());
+        assertEquals(0, img.childNodes().size());
+    }
+
+    @Test
+    public void testShadowElementsAreUpdated() {
+        String html = "<div><p><a>One</a></p><p><a>Two</a></p>Three</div><span>Four</span><foo></foo><img>";
+        Document doc = Parser.parse(html, "");
+        Element div = doc.getElementsByTag("div").first();
+        Elements els = div.children();
+        List<Node> nodes = div.childNodes();
+
+        assertEquals(2, els.size()); // the two Ps
+        assertEquals(3, nodes.size()); // the "Three" textnode
+
+        Element p3 = new Element("p").text("P3");
+        Element p4 = new Element("p").text("P4");
+        div.insertChildren(1, p3);
+        div.insertChildren(3, p4);
+        Elements els2 = div.children();
+
+        // first els should not have changed
+        assertEquals(2, els.size());
+        assertEquals(4, els2.size());
+
+        assertEquals("<p><a>One</a></p>\n" +
+                "<p>P3</p>\n" +
+                "<p><a>Two</a></p>\n" +
+                "<p>P4</p>\nThree", div.html());
+        assertEquals("P3", els2.get(1).text());
+        assertEquals("P4", els2.get(3).text());
+
+        p3.after("<span>Another</span");
+
+        Elements els3 = div.children();
+        assertEquals(5, els3.size());
+        assertEquals("span", els3.get(2).tagName());
+        assertEquals("Another", els3.get(2).text());
+
+        assertEquals("<p><a>One</a></p>\n" +
+                "<p>P3</p>\n" +
+                "<span>Another</span>\n" +
+                "<p><a>Two</a></p>\n" +
+                "<p>P4</p>\n" +
+                "Three", div.html());
+    }
+
+    @Test
+    public void testShadowChildrenOnClone() {
+        String listHtml = "<ul>" +
+                "<li><h2>initial1</h2></li>" +
+                "</ul>";
+        Document origDoc = Parser.parseBodyFragment(listHtml, "");
+        origDoc.body().children().first();
+        Document cloneDoc = origDoc.clone();
+
+        Element ulEl = cloneDoc.body().getElementsByTag("ul").first();
+
+        for (int i = 0; i < ulEl.children().size(); i++)
+            ulEl.child(i).children();
+
+        int growthSize = 3;
+        Element liEl = ulEl.firstElementChild();
+        assertNotNull(liEl);
+        while (ulEl.children().size() < growthSize)
+            ulEl.appendChild(liEl.clone());
+
+        Elements listItems = ulEl.children();
+        for (int i = 0; i < listItems.size(); i++) {
+            Element item = listItems.get(i);
+            Element h2 = item.child(0);
+            h2.text("other text " + i);
+        }
+
+        assertFalse(ulEl.text().contains("initial"));
+        assertEquals("other text 0 other text 1 other text 2", ulEl.text());
+    }
+
+    @Test
+    public void testClassNamesAndAttributeNameIsCaseInsensitive() {
+        String html = "<p Class='SomeText AnotherText'>One</p>";
+        Document doc = Parser.parse(html, "");
+        Element p = doc.getElementsByTag("p").first();
+        assertEquals("SomeText AnotherText", p.className());
+        assertTrue(p.classNames().contains("SomeText"));
+        assertTrue(p.classNames().contains("AnotherText"));
+        assertTrue(p.hasClass("SomeText"));
+        assertTrue(p.hasClass("sometext"));
+        assertTrue(p.hasClass("AnotherText"));
+        assertTrue(p.hasClass("anothertext"));
+
+        // doc.select(".SomeText").first();
+        Element p1 = Html5Util.selectFirstElement(doc, "//*[contains(@class, 'SomeText')]");
+        // doc.select(".sometext").first();
+        Element p2 = Html5Util.selectFirstElement(doc,
+                "//*[translate(@class, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz') = 'sometext']");
+        // doc.select("[class=SomeText AnotherText]").first();
+        Element p3 = Html5Util.selectFirstElement(doc, "//*[@class = 'SomeText AnotherText']");
+
+        assertEquals("One", p1.text());
+        assertEquals(p1, p2);
+        assertEquals(p1, p3);
+    }
+
+    @Test
+    public void testAppendTo() {
+        String parentHtml = "<div class='a'></div>";
+        String childHtml = "<div class='b'></div><p>Two</p>";
+
+        Document parentDoc = Parser.parse(parentHtml, "");
+        Element parent = parentDoc.body();
+        Document childDoc = Parser.parse(childHtml, "");
+
+        Element div = childDoc.getElementsByTag("div").first();
+        Element p = childDoc.getElementsByTag("p").first();
+        Element appendTo1 = div.appendTo(parent);
+        assertEquals(div, appendTo1);
+
+        Element appendTo2 = p.appendTo(div);
+        assertEquals(p, appendTo2);
+
+        assertEquals("<div class=\"a\"></div>\n<div class=\"b\">\n <p>Two</p>\n</div>", parentDoc.body().html());
+        assertEquals("", childDoc.body().html()); // got moved out
+    }
+
+    @Test
+    public void testNormalizesNbspInText() {
+        String escaped = "You can't always get what you&nbsp;want.";
+        String withNbsp = "You can't always get what you want."; // there is an nbsp char in there
+        Document doc = Parser.parse("<p>" + escaped, "");
+        Element p = doc.getElementsByTag("p").first();
+        assertEquals("You can't always get what you want.", p.text()); // text is normalized
+
+        assertEquals("<p>" + escaped + "</p>", p.outerHtml()); // html / whole text keeps &nbsp;
+        assertEquals(withNbsp, p.textNodes().get(0).getWholeText());
+        assertEquals(160, withNbsp.charAt(29));
+    }
+
+    @Test
+    public void testNormalizesInvisiblesInText() {
+        String escaped = "This&shy;is&#x200b;one&shy;long&shy;word";
+        String decoded = "This\u00ADis\u200Bone\u00ADlong\u00ADword"; // browser would not display those soft hyphens / other chars, so we don't want them in the text
+
+        Document doc = Parser.parse("<p>" + escaped, "");
+        Element p = doc.getElementsByTag("p").first();
+        doc.outputSettings().charset("ascii"); // so that the outer html is easier to see with escaped invisibles
+        assertEquals("Thisisonelongword", p.text()); // text is normalized
+        assertEquals("<p>" + escaped + "</p>", p.outerHtml()); // html / whole text keeps &shy etc;
+        assertEquals(decoded, p.textNodes().get(0).getWholeText());
+    }
+
+    @Test
+    public void testNextElementSiblingAfterClone() {
+        String html = "<!DOCTYPE html><html lang=\"en\"><head></head><body><div>Initial element</div></body></html>";
+        String expectedText = "New element";
+        String cloneExpect = "New element in clone";
+
+        Document original = Parser.parse(html, "");
+        Document clone = original.clone();
+
+        Element originalElement = original.body().child(0);
+        originalElement.after("<div>" + expectedText + "</div>");
+        Element originalNextElementSibling = originalElement.nextElementSibling();
+        Element originalNextSibling = (Element) originalElement.nextSibling();
+        assertEquals(expectedText, originalNextElementSibling.text());
+        assertEquals(expectedText, originalNextSibling.text());
+
+        Element cloneElement = clone.body().child(0);
+        cloneElement.after("<div>" + cloneExpect + "</div>");
+        Element cloneNextElementSibling = cloneElement.nextElementSibling();
+        Element cloneNextSibling = (Element) cloneElement.nextSibling();
+        assertEquals(cloneExpect, cloneNextElementSibling.text());
+        assertEquals(cloneExpect, cloneNextSibling.text());
+    }
+
+    @Test
+    public void testRemovingEmptyClassAttributeWhenLastClassRemoved() {
+        Document doc = Parser.parse("<img class=\"one two\" />", "");
+        Element img = doc.getElementsByTag("img").first();
+        img.removeClass("one");
+        img.removeClass("two");
+        assertFalse(doc.body().html().contains("class=\"\""));
+    }
+
+    @Test
+    public void testBooleanAttributeOutput() {
+        Document doc = Parser.parse("<img src=foo noshade='' nohref async=async autofocus=false>", "");
+        Element img = doc.getElementsByTag("img").first();
+
+        assertEquals("<img src=\"foo\" noshade nohref async autofocus=\"false\">", img.outerHtml());
+    }
+
+    @Test
+    public void textHasSpaceAfterBlockTags() {
+        Document doc = Parser.parse("<div>One</div>Two", "");
+        assertEquals("One Two", doc.text());
+    }
+
+    @Test
+    public void textHasSpaceBetweenDivAndCenterTags() {
+        Document doc = Parser.parse("<div>One</div><div>Two</div><center>Three</center><center>Four</center>", "");
+        assertEquals("One Two Three Four", doc.text());
+    }
+
+    @Test
+    public void testNextElementSiblings() {
+        Document doc = Parser.parse("<ul id='ul'>" +
+                "<li id='a'>a</li>" +
+                "<li id='b'>b</li>" +
+                "<li id='c'>c</li>" +
+                "</ul> Not An Element but a node" +
+                "<div id='div'>" +
+                "<li id='d'>d</li>" +
+                "</div>", "");
+
+        Element element = doc.getElementById("a");
+        Elements elementSiblings = element.nextElementSiblings();
+        assertNotNull(elementSiblings);
+        assertEquals(2, elementSiblings.size());
+        assertEquals("b", elementSiblings.get(0).id());
+        assertEquals("c", elementSiblings.get(1).id());
+
+        Element element1 = doc.getElementById("b");
+        List<Element> elementSiblings1 = element1.nextElementSiblings();
+        assertNotNull(elementSiblings1);
+        assertEquals(1, elementSiblings1.size());
+        assertEquals("c", elementSiblings1.get(0).id());
+
+        Element element2 = doc.getElementById("c");
+        List<Element> elementSiblings2 = element2.nextElementSiblings();
+        assertEquals(0, elementSiblings2.size());
+
+        Element ul = doc.getElementById("ul");
+        List<Element> elementSiblings3 = ul.nextElementSiblings();
+        assertNotNull(elementSiblings3);
+        assertEquals(1, elementSiblings3.size());
+        assertEquals("div", elementSiblings3.get(0).id());
+
+        Element div = doc.getElementById("div");
+        List<Element> elementSiblings4 = div.nextElementSiblings();
+        assertEquals(0, elementSiblings4.size());
+    }
+
+    @Test
+    public void testPreviousElementSiblings() {
+        Document doc = Parser.parse("<ul id='ul'>" +
+                "<li id='a'>a</li>" +
+                "<li id='b'>b</li>" +
+                "<li id='c'>c</li>" +
+                "</ul>" +
+                "<div id='div'>" +
+                "<li id='d'>d</li>" +
+                "</div>", "");
+
+        Element element = doc.getElementById("b");
+        Elements elementSiblings = element.previousElementSiblings();
+        assertNotNull(elementSiblings);
+        assertEquals(1, elementSiblings.size());
+        assertEquals("a", elementSiblings.get(0).id());
+
+        Element element1 = doc.getElementById("a");
+        List<Element> elementSiblings1 = element1.previousElementSiblings();
+        assertEquals(0, elementSiblings1.size());
+
+        Element element2 = doc.getElementById("c");
+        List<Element> elementSiblings2 = element2.previousElementSiblings();
+        assertNotNull(elementSiblings2);
+        assertEquals(2, elementSiblings2.size());
+        assertEquals("b", elementSiblings2.get(0).id());
+        assertEquals("a", elementSiblings2.get(1).id());
+
+        Element ul = doc.getElementById("ul");
+        List<Element> elementSiblings3 = ul.previousElementSiblings();
+        assertEquals(0, elementSiblings3.size());
+    }
+
+    @Test
+    public void testClearAttributes() {
+        Element el = new Element("a").attr("href", "http://example.com").text("Hello");
+        assertEquals("<a href=\"http://example.com\">Hello</a>", el.outerHtml());
+        Element el2 = el.clearAttributes(); // really just force testing the return type is Element
+        assertSame(el, el2);
+        assertEquals("<a>Hello</a>", el2.outerHtml());
+    }
+
+    @Test
+    public void testRemoveAttr() {
+        Element el = new Element("a")
+                .attr("href", "http://example.com")
+                .attr("id", "1")
+                .text("Hello");
+        assertEquals("<a href=\"http://example.com\" id=\"1\">Hello</a>", el.outerHtml());
+        Element el2 = el.removeAttr("href"); // really just force testing the return type is Element
+        assertSame(el, el2);
+        assertEquals("<a id=\"1\">Hello</a>", el2.outerHtml());
+    }
+
+    @Test
+    public void testRoot() {
+        Element el = new Element("a");
+        el.append("<span>Hello</span>");
+        assertEquals("<a><span>Hello</span></a>", el.outerHtml());
+        Element span = el.getElementsByTag("span").first();
+        assertNotNull(span);
+        Element el2 = span.root();
+        assertSame(el, el2);
+
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three", "");
+        Element div = doc.getElementsByTag("div").first();
+        assertSame(doc, div.root());
+        assertSame(doc, div.ownerDocument());
+    }
+
+    @Test
+    public void testTraverse() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three", "");
+        Element div = doc.getElementsByTag("div").first();
+        assertNotNull(div);
+        final AtomicInteger counter = new AtomicInteger(0);
+
+        Element div2 = div.traverse(new NodeVisitor() {
+
+            @Override
+            public void head(Node node, int depth) {
+                counter.incrementAndGet();
+            }
+
+            @Override
+            public void tail(Node node, int depth) {
+
+            }
+        });
+
+        assertEquals(7, counter.get());
+        assertEquals(div2, div);
+    }
+
+    @Test
+    public void testFilterCallReturnsElement() {
+        // doesn't actually test the filter so much as the return type for Element. See node.nodeFilter for an actual test
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three", "");
+        Element div = doc.getElementsByTag("div").first();
+        assertNotNull(div);
+        Element div2 = div.filter(new NodeFilter() {
+            @Override
+            public FilterResult head(Node node, int depth) {
+                return FilterResult.CONTINUE;
+            }
+
+            @Override
+            public FilterResult tail(Node node, int depth) {
+                return FilterResult.CONTINUE;
+            }
+        });
+
+        assertSame(div, div2);
+    }
+
+    @Test
+    void testForEach() {
+        Document doc = Parser.parse("<div><p>Hello</p></div><div>There</div><div id=1>Gone<p></div>", "");
+        doc.forEach(el -> {
+            if (el.id().equals("1"))
+                el.remove();
+            else if (el.text().equals("There")) {
+                el.text("There Now");
+                el.append("<p>Another</p>");
+            }
+        });
+        assertEquals("<div><p>Hello</p></div><div>There Now<p>Another</p></div>", TextUtil.stripNewlines(doc.body().html()));
+    }
+
+    @Test
+    public void doesntDeleteZWJWhenNormalizingText() {
+        String text = "\uD83D\uDC69\u200D\uD83D\uDCBB\uD83E\uDD26\uD83C\uDFFB\u200D\u2642\uFE0F";
+
+        Document doc = Parser.parse("<p>" + text + "</p><div>One&zwj;Two</div>", "");
+        Element p = doc.getElementsByTag("p").first();
+        Element d = doc.getElementsByTag("div").first();
+
+        assertEquals(12, p.text().length());
+        assertEquals(text, p.text());
+        assertEquals(7, d.text().length());
+        assertEquals("One\u200DTwo", d.text());
+        Element found = Html5Util.selectFirstElement(doc, "//div[contains(text(), 'One\u200DTwo')]");
+        assertTrue(found.hasSameValue(d));
+    }
+
+    @Test
+    public void testReparentSeparateNodes() {
+        String html = "<div><p>One<p>Two";
+        Document doc = Parser.parse(html, "");
+        Element new1 = new Element("p").text("Three");
+        Element new2 = new Element("p").text("Four");
+
+        doc.body().insertChildren(-1, new1, new2);
+        assertEquals("<div><p>One</p><p>Two</p></div><p>Three</p><p>Four</p>", TextUtil.stripNewlines(doc.body().html()));
+
+        // note that these get moved from the above - as not copied
+        doc.body().insertChildren(0, new1, new2);
+        assertEquals("<p>Three</p><p>Four</p><div><p>One</p><p>Two</p></div>", TextUtil.stripNewlines(doc.body().html()));
+
+        doc.body().insertChildren(0, new2.clone(), new1.clone());
+        assertEquals("<p>Four</p><p>Three</p><p>Three</p><p>Four</p><div><p>One</p><p>Two</p></div>", TextUtil.stripNewlines(doc.body().html()));
+
+        // shifted to end
+        doc.body().appendChild(new1);
+        assertEquals("<p>Four</p><p>Three</p><p>Four</p><div><p>One</p><p>Two</p></div><p>Three</p>", TextUtil.stripNewlines(doc.body().html()));
+    }
+
+    @Test
+    public void testNotActuallyAReparent() {
+        // prep
+        String html = "<div>";
+        Document doc = Parser.parse(html, "");
+        Element div = doc.getElementsByTag("div").first();
+        Element new1 = new Element("p").text("One");
+        Element new2 = new Element("p").text("Two");
+        div.addChildren(new1, new2);
+
+        assertEquals("<div><p>One</p><p>Two</p></div>", TextUtil.stripNewlines(div.outerHtml()));
+
+        // and the issue setup:
+        Element new3 = new Element("p").text("Three");
+        Element wrap = new Element("nav");
+        wrap.addChildren(0, new1, new3);
+
+        assertEquals("<nav><p>One</p><p>Three</p></nav>", TextUtil.stripNewlines(wrap.outerHtml()));
+        div.addChildren(wrap);
+        // now should be that One moved into wrap, leaving Two in div.
+
+        assertEquals("<div><p>Two</p><nav><p>One</p><p>Three</p></nav></div>", TextUtil.stripNewlines(div.outerHtml()));
+    }
+
+    @Test
+    public void testChildSizeWithMixedContent() {
+        Document doc = Parser.parse("<table><tbody>\n<tr>\n<td>15:00</td>\n<td>sport</td>\n</tr>\n</tbody></table>", "");
+        Element row = Html5Util.selectFirstElement(doc, "//table/tbody/tr");
+        assertEquals(2, row.childrenSize());
+        assertEquals(5, row.childNodeSize());
+    }
+
+    @Test
+    public void testIsBlock() {
+        String html = "<div><p><span>Hello</span>";
+        Document doc = Parser.parse(html, "");
+        assertTrue(doc.getElementsByTag("div").first().isBlock());
+        assertTrue(doc.getElementsByTag("p").first().isBlock());
+        assertFalse(doc.getElementsByTag("span").first().isBlock());
+    }
+
+    @Test
+    public void testScriptTextHtmlSetAsData() {
+        String src = "var foo = 5 < 2;\nvar bar = 1 && 2;";
+        String html = "<script>" + src + "</script>";
+        Document doc = Parser.parse(html, "");
+        Element el = doc.getElementsByTag("script").first();
+        assertNotNull(el);
+
+        validateScriptContents(src, el);
+
+        src = "var foo = 4 < 2;\nvar bar > 1 && 2;";
+        el.html(src);
+        validateScriptContents(src, el);
+
+        // special case for .text (in HTML; in XML will just be regular text)
+        el.text(src);
+        validateScriptContents(src, el);
+
+        // XML, no special treatment, get escaped correctly
+        Document xml = Parser.xmlParser().parseInput(html, "");
+        Element xEl = xml.getElementsByTag("script").first();
+        assertNotNull(xEl);
+        src = "var foo = 5 < 2;\nvar bar = 1 && 2;";
+        String escaped = "var foo = 5 &lt; 2;\nvar bar = 1 &amp;&amp; 2;";
+        validateXmlScriptContents(xEl);
+        xEl.text(src);
+        validateXmlScriptContents(xEl);
+        xEl.html(src);
+        validateXmlScriptContents(xEl);
+
+        assertEquals("<script>var foo = 4 < 2;\nvar bar > 1 && 2;</script>", el.outerHtml());
+        assertEquals("<script>" + escaped + "</script>", xEl.outerHtml()); // escaped in xml as no special treatment
+    }
+
+    @Test
+    public void testShallowCloneToString() {
+        Document doc = Parser.parse("<p><i>Hello</i></p>", "");
+        Element p = doc.getElementsByTag("p").first();
+        Element i = doc.getElementsByTag("i").first();
+        String pH = p.shallowClone().toString();
+        String iH = i.shallowClone().toString();
+
+        assertEquals("<p></p>", pH); // shallow, so no I
+        assertEquals("<i></i>", iH);
+
+        assertEquals(p.outerHtml(), p.toString());
+        assertEquals(i.outerHtml(), i.toString());
+    }
+
+    @Test
+    public void styleHtmlRoundTrips() {
+        String styleContents = "foo < bar > qux {color:white;}";
+        String html = "<head><style>" + styleContents + "</style></head>";
+        Document doc = Parser.parse(html, "");
+
+        Element head = doc.head();
+        Element style = head.getElementsByTag("style").first();
+        assertNotNull(style);
+        assertEquals(styleContents, style.html());
+        style.html(styleContents);
+        assertEquals(styleContents, style.html());
+        assertEquals("", style.text());
+        style.text(styleContents); // pushes the HTML, not the Text
+        assertEquals("", style.text());
+        assertEquals(styleContents, style.html());
+    }
+
+    @Test
+    public void moveChildren() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div></div>", "");
+        Elements divs = doc.getElementsByTag("div");
+        Element a = divs.get(0);
+        Element b = divs.get(1);
+
+        b.insertChildren(-1, a.childNodes());
+
+        assertEquals("<div></div>\n<div>\n <p>One</p>\n <p>Two</p>\n <p>Three</p>\n</div>",
+                doc.body().html());
+    }
+
+    @Test
+    public void moveChildrenToOuter() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div></div>", "");
+        Elements divs = doc.getElementsByTag("div");
+        Element a = divs.get(0);
+        Element b = doc.body();
+
+        b.insertChildren(-1, a.childNodes());
+
+        assertEquals("<div></div>\n<div></div>\n<p>One</p>\n<p>Two</p>\n<p>Three</p>",
+                doc.body().html());
+    }
+
+    @Test
+    public void testAppendChildren() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div><p>Four</div>", "");
+        Elements divs = doc.getElementsByTag("div");
+        Element a = divs.get(0);
+        Element b = divs.get(1);
+
+        b.appendChildren(a.childNodes());
+
+        assertEquals("<div></div>\n<div>\n <p>Four</p>\n <p>One</p>\n <p>Two</p>\n <p>Three</p>\n</div>",
+                doc.body().html());
+    }
+
+    @Test
+    public void testPrependChildren() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div><p>Four</div>", "");
+        Elements divs = doc.getElementsByTag("div");
+        Element a = divs.get(0);
+        Element b = divs.get(1);
+
+        b.prependChildren(a.childNodes());
+
+        assertEquals("<div></div>\n<div>\n <p>One</p>\n <p>Two</p>\n <p>Three</p>\n <p>Four</p>\n</div>",
+                doc.body().html());
+
     }
 }
