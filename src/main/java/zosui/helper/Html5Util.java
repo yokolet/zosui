@@ -48,7 +48,9 @@ public final class Html5Util {
     }
 
     public static boolean isValidToAppend(Node parent, Node child) {
-        if (isVoidElement(parent)) { throw new ValidationException(parent.getNodeName() + " cannot have a child"); }
+        // jsoup allows void elements to have children, but it won't print void element's children under html mode.
+        // if the mode is xml, jsoup prints void element's children.
+        // if (isVoidElement(parent)) { throw new ValidationException(parent.getNodeName() + " cannot have a child"); }
         if (isFollowedBySpecificElement(parent) && !isValidChild(parent, child)) {
             throw new ValidationException(parent.getNodeName() + " cannot have a child: " + child.getNodeName());
         }
