@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import zosui.helper.Html5Util;
 import zosui.helper.TextUtil;
+import zosui.helper.ValidationException;
 import zosui.internal.StringUtil;
 import zosui.parser.ParseSettings;
 import zosui.parser.Parser;
@@ -167,80 +168,80 @@ public class JsoupElementTest {
 
     @Test
     public void testNormalisesText() {
-        String h = "<p>Hello<p>There.</p> \n <p>Here <b>is</b> \n s<b>om</b>e text.";
-        Document doc = Parser.parse(h, "");
+        String html = "<p>Hello<p>There.</p> \n <p>Here <b>is</b> \n s<b>om</b>e text.";
+        Document doc = Parser.parse(html, "");
         String text = doc.text();
         assertEquals("Hello There. Here is some text.", text);
     }
 
     @Test
     public void testKeepsPreText() {
-        String h = "<p>Hello \n \n there.</p> <div><pre>  What's \n\n  that?</pre>";
-        Document doc = Parser.parse(h, "");
+        String html = "<p>Hello \n \n there.</p> <div><pre>  What's \n\n  that?</pre>";
+        Document doc = Parser.parse(html, "");
         assertEquals("Hello there.   What's \n\n  that?", doc.text());
     }
 
     @Test
     public void testKeepsPreTextInCode() {
-        String h = "<pre><code>code\n\ncode</code></pre>";
-        Document doc = Parser.parse(h, "");
+        String html = "<pre><code>code\n\ncode</code></pre>";
+        Document doc = Parser.parse(html, "");
         assertEquals("code\n\ncode", doc.text());
         assertEquals("<pre><code>code\n\ncode</code></pre>", doc.body().html());
     }
 
     @Test
     public void testKeepsPreTextAtDepth() {
-        String h = "<pre><code><span><b>code\n\ncode</b></span></code></pre>";
-        Document doc = Parser.parse(h, "");
+        String html = "<pre><code><span><b>code\n\ncode</b></span></code></pre>";
+        Document doc = Parser.parse(html, "");
         assertEquals("code\n\ncode", doc.text());
         assertEquals("<pre><code><span><b>code\n\ncode</b></span></code></pre>", doc.body().html());
     }
 
     @Test
     public void testNotWrapBlocksInPre() {
-        String h = "<pre><span><foo><div>TEST\n TEST</div></foo></span></pre>";
-        Document doc = Parser.parse(h, "");
+        String html = "<pre><span><foo><div>TEST\n TEST</div></foo></span></pre>";
+        Document doc = Parser.parse(html, "");
         assertEquals("TEST\n TEST", doc.wholeText());
-        assertEquals(h, doc.body().html());
+        assertEquals(html, doc.body().html());
     }
 
     @Test
     public void testBrHasSpace() {
-        String h = "<p>Hello<br>there</p>";
-        Document doc = Parser.parse(h, "");
+        String html = "<p>Hello<br>there</p>";
+        Document doc = Parser.parse(html, "");
         assertEquals("Hello there", doc.text());
         assertEquals("Hello there", doc.getElementsByTag("p").first().ownText());
 
-        h = "<p>Hello <br> there</p>";
-        doc = Parser.parse(h, "");
+        html = "<p>Hello <br> there</p>";
+        doc = Parser.parse(html, "");
         assertEquals("Hello there", doc.text());
     }
 
     @Test
     public void testBrHasSpaceCaseSensitive() {
-        String h = "<p>Hello<br>there<BR>now</p>";
+        String html = "<p>Hello<br>there<BR>now</p>";
         Parser parser = Parser.htmlParser().settings(ParseSettings.preserveCase);
-        Document doc = parser.parse(h, "");
+        Document doc = parser.parse(html, "");
         assertEquals("Hello there now", doc.text());
         assertEquals("Hello there now", doc.getElementsByTag("p").first().ownText());
 
-        h = "<p>Hello <br> there <BR> now</p>";
-        doc = Parser.parse(h, "");
+        html = "<p>Hello <br> there <BR> now</p>";
+        doc = Parser.parse(html, "");
         assertEquals("Hello there now", doc.text());
     }
 
     @Test
     public void testTextHasSpacesAfterBlock() {
-        String h = "<div>One</div><div>Two</div><span>Three</span><p>Fou<i>r</i></p>";
-        Document doc = Parser.parse(h, "");
+        String html = "<div>One</div><div>Two</div><span>Three</span><p>Fou<i>r</i></p>";
+        Document doc = Parser.parse(html, "");
         String text = doc.text();
         String wholeText = doc.wholeText();
 
         assertEquals("One Two Three Four", text);
         assertEquals("OneTwoThreeFour", wholeText);
 
-        h = "<span>One</span><span>Two</span>";
-        doc = Parser.parse(h, "");
+        html = "<span>One</span><span>Two</span>";
+        doc = Parser.parse(html, "");
         assertEquals("OneTwo", doc.text());
     }
 
@@ -478,7 +479,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void hasClassUsesHtmlWhitespace() {
+    public void testHasClassUsesHtmlWhitespace() {
         // Verifies hasClass() uses the same HTML ASCII whitespace splitter as classNames().
         Element el = new Element("div");
 
@@ -759,8 +760,8 @@ public class JsoupElementTest {
 
     @Test
     public void testSetText() {
-        String h = "<div id=1>Hello <p>there <b>now</b></p></div>";
-        Document doc = Parser.parse(h, "");
+        String html = "<div id=1>Hello <p>there <b>now</b></p></div>";
+        Document doc = Parser.parse(html, "");
         assertEquals("Hello there now", doc.text()); // need to sort out node whitespace
         assertEquals("there now", doc.getElementsByTag("p").get(0).text());
 
@@ -1057,7 +1058,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void parentlessToString() {
+    public void testParentlessToString() {
         Document doc = Parser.parse("<img src='foo'>", "");
         Element img = doc.getElementsByTag("img").first();
         assertEquals("<img src=\"foo\">", img.toString());
@@ -1067,7 +1068,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void orphanDivToString() {
+    public void testOrphanDivToString() {
         Element orphan = new Element("div").id("foo").text("Hello");
         assertEquals("<div id=\"foo\">Hello</div>", orphan.toString());
     }
@@ -1494,7 +1495,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void classNamesHandlesRoughWhitespaceAndDuplicates() {
+    public void testClassNamesHandlesRoughWhitespaceAndDuplicates() {
         // Verifies classNames() uses HTML ASCII whitespace while handling rough class attributes.
         assertClassNames(null);
         assertClassNames("");
@@ -1543,9 +1544,9 @@ public class JsoupElementTest {
 
     @Test
     public void testHashAndEqualsAndValue() {
-        String doc1 = "<div id=1><p class=one>One</p><p class=one>One</p><p class=one>Two</p><p class=two>One</p></div>" +
+        String html = "<div id=1><p class=one>One</p><p class=one>One</p><p class=one>Two</p><p class=two>One</p></div>" +
                 "<div id=2><p class=one>One</p><p class=one>One</p><p class=one>Two</p><p class=two>One</p></div>";
-        Document doc = Parser.parse(doc1, "");
+        Document doc = Parser.parse(html, "");
         Elements els = doc.getElementsByTag("p");
 
         assertEquals(8, els.size());
@@ -1725,10 +1726,10 @@ public class JsoupElementTest {
 
     @Test
     public void testShadowChildrenOnClone() {
-        String listHtml = "<ul>" +
+        String html = "<ul>" +
                 "<li><h2>initial1</h2></li>" +
                 "</ul>";
-        Document origDoc = Parser.parseBodyFragment(listHtml, "");
+        Document origDoc = Parser.parseBodyFragment(html, "");
         origDoc.body().children().first();
         Document cloneDoc = origDoc.clone();
 
@@ -2049,7 +2050,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void doesntDeleteZWJWhenNormalizingText() {
+    public void testDoesntDeleteZWJWhenNormalizingText() {
         String text = "\uD83D\uDC69\u200D\uD83D\uDCBB\uD83E\uDD26\uD83C\uDFFB\u200D\u2642\uFE0F";
 
         Document doc = Parser.parse("<p>" + text + "</p><div>One&zwj;Two</div>", "");
@@ -2177,7 +2178,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void styleHtmlRoundTrips() {
+    public void testStyleHtmlRoundTrips() {
         String styleContents = "foo < bar > qux {color:white;}";
         String html = "<head><style>" + styleContents + "</style></head>";
         Document doc = Parser.parse(html, "");
@@ -2195,7 +2196,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void moveChildren() {
+    public void testMoveChildren() {
         Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div></div>", "");
         Elements divs = doc.getElementsByTag("div");
         Element a = divs.get(0);
@@ -2208,7 +2209,7 @@ public class JsoupElementTest {
     }
 
     @Test
-    public void moveChildrenToOuter() {
+    public void testMoveChildrenToOuter() {
         Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div></div>", "");
         Elements divs = doc.getElementsByTag("div");
         Element a = divs.get(0);
@@ -2245,5 +2246,683 @@ public class JsoupElementTest {
         assertEquals("<div></div>\n<div>\n <p>One</p>\n <p>Two</p>\n <p>Three</p>\n <p>Four</p>\n</div>",
                 doc.body().html());
 
+    }
+
+    @Test
+    public void testLoopMoveChildren() {
+        Document doc = Parser.parse("<div><p>One<p>Two<p>Three</div><div><p>Four</div>", "");
+        Elements divs = doc.getElementsByTag("div");
+        Element a = divs.get(0);
+        Element b = divs.get(1);
+
+        Element outer = b.parent();
+        assertNotNull(outer);
+        for (Node node : a.childNodes()) {
+            outer.appendChild(node);
+        }
+
+        assertEquals("<div></div>\n<div>\n <p>Four</p>\n</div>\n<p>One</p>\n<p>Two</p>\n<p>Three</p>",
+                doc.body().html());
+    }
+
+    @Test
+    public void testAccessorsDoNotVivifyAttribute() throws NoSuchFieldException, IllegalArgumentException {
+        // internally, we don't want to create empty Attribute objects unless actually used for something
+        Document doc = Parser.parse("<div><p><a href=foo>One</a>", "");
+        Element div = doc.getElementsByTag("div").first();
+        Element p = doc.getElementsByTag("p").first();
+        Element a = doc.getElementsByTag("a").first();
+
+        // should not create attributes
+        assertEquals("", div.attr("href"));
+        p.removeAttr("href");
+
+        org.w3c.dom.NodeList hrefs = Html5Util.selectElements(doc, "//*[@href]"); // doc.select("[href]");
+        assertEquals(1, hrefs.getLength());
+
+        assertFalse(div.hasAttributes());
+        assertFalse(p.hasAttributes());
+        assertTrue(a.hasAttributes());
+    }
+
+    @Test
+    public void testChildNodesAccessorDoesNotVivify() {
+        Document doc = Parser.parse("<p></p>", "");
+        Element p = doc.getElementsByTag("p").first();
+        assertFalse(p.hasChildNodes());
+
+        assertEquals(0, p.childNodeSize());
+        assertEquals(0, p.childrenSize());
+
+        List<Node> childNodes = p.childNodes();
+        assertEquals(0, childNodes.size());
+
+        Elements children = p.children();
+        assertEquals(0, children.size());
+
+        assertFalse(p.hasChildNodes());
+    }
+
+    @Test
+    public void testEmptyDoesNotModifyAnEmptyNodeList() {
+        Element p = new Element("p");
+        p.empty();
+        assertEquals(0, p.childNodes.modCount());
+    }
+
+    @Test
+    public void testEmptyDoesNotModifyAnAllocatedEmptyNodeList() {
+        Element p = new Element("p");
+        p.appendElement("span");
+        p.empty();
+        p.empty();
+        assertEquals(2, p.childNodes.modCount());
+    }
+
+    @Test
+    public void testEmptyChildrenElementsIsModifiable() {
+        // using unmodifiable empty in childElementList as short circuit, but people may be modifying Elements.
+        Element p = new Element("p");
+        Elements els = p.children();
+        assertEquals(0, els.size());
+        els.add(new Element("a"));
+        assertEquals(1, els.size());
+    }
+
+    @Test
+    public void testAttributeSizeDoesNotAutoVivify() {
+        Document doc = Parser.parse("<p></p>", "");
+        Element p = doc.getElementsByTag("p").first();
+        assertNotNull(p);
+        assertFalse(p.hasAttributes());
+        assertEquals(0, p.attributesSize());
+        assertFalse(p.hasAttributes());
+
+        p.attr("foo", "bar");
+        assertEquals(1, p.attributesSize());
+        assertTrue(p.hasAttributes());
+
+        p.removeAttr("foo");
+        assertEquals(0, p.attributesSize());
+    }
+
+    @Test
+    public void testClonedElementsHaveOwnerDocsAndIndependentSettings() {
+        Document doc = Parser.parse("<div>Text</div><div>Two</div>", "");
+        doc.outputSettings().prettyPrint(false);
+        Element div = doc.getElementsByTag("div").first();
+        assertNotNull(div);
+        Node text = div.childNode(0);
+        assertNotNull(text);
+
+        Element divClone = div.clone();
+        Document docClone = divClone.ownerDocument();
+        assertNotNull(docClone);
+        assertFalse(docClone.outputSettings().prettyPrint());
+        assertNotSame(doc, docClone);
+        assertSame(docClone, divClone.childNode(0).ownerDocument());
+        // the cloned text has same owner doc as the cloned div
+
+        doc.outputSettings().prettyPrint(true);
+        assertTrue(doc.outputSettings().prettyPrint());
+        assertFalse(docClone.outputSettings().prettyPrint());
+        assertEquals(1, docClone.children().size()); // check did not get the second div as the owner's children
+        assertEquals(divClone, docClone.child(0)); // note not the head or the body -- not normalized
+    }
+
+    @ParameterizedTest
+    @MethodSource("testOutputSettings")
+    public void testPrettySerializationRoundTrips(Document.OutputSettings settings) {
+        Document doc = Parser.parse("<div>\nFoo\n<p>\nBar\nqux</p></div>\n<script>\n alert('Hello!');\n</script>", "");
+        doc.outputSettings(settings);
+        String html = doc.html();
+        Document doc2 = Parser.parse(html, "");
+        doc2.outputSettings(settings);
+        String html2 = doc2.html();
+
+        assertEquals(html, html2);
+    }
+
+    private static Stream<Document.OutputSettings> testOutputSettings() {
+        return Stream.of(
+                new Document.OutputSettings().prettyPrint(true).indentAmount(4),
+                new Document.OutputSettings().prettyPrint(true).indentAmount(1),
+                new Document.OutputSettings().prettyPrint(true).indentAmount(4).outline(true),
+                new Document.OutputSettings().prettyPrint(false)
+        );
+    }
+
+    @Test
+    public void testPrettyPrintScriptsDoesNotGrowOnRepeat() {
+        Document doc = Parser.parse("<div>\nFoo\n<p>\nBar\nqux</p></div>\n<script>\n alert('Hello!');\n</script>", "");
+        Document.OutputSettings settings = doc.outputSettings();
+        settings
+                .prettyPrint(true)
+                .outline(true)
+                .indentAmount(4)
+        ;
+
+        String html = doc.html();
+        Document doc2 = Parser.parse(html, "");
+        doc2.outputSettings(settings);
+        String html2 = doc2.html();
+        assertEquals(html, html2);
+    }
+
+    @Test
+    public void testElementBrText() {
+        String html = "<p>Hello<br>World</p>";
+        Document doc = Parser.parse(html, "");
+        doc.outputSettings().prettyPrint(false); // otherwise html serializes as Hello<br>\n World.
+        Element p = doc.getElementsByTag("p").first();
+        assertNotNull(p);
+        assertEquals(html, p.outerHtml());
+        assertEquals("Hello World", p.text());
+        assertEquals("Hello\nWorld", p.wholeText());
+    }
+
+    @Test
+    public void testWrapTextAfterBr() {
+        String html = "<p>Hello<br>there<br>now.</p>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<p>Hello\n <br>\n there\n <br>\n now.</p>", doc.body().html());
+    }
+
+    @Test
+    public void testPrettyPrintBrInBlock() {
+        String html = "<div><br> </div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<div>\n <br>\n</div>", doc.body().html()); // not div\n br\n \n/div
+    }
+
+    @Test
+    public void testPrettyPrintBrWhenNotFirstChild() {
+        String html = "<div><p><br>Foo</p><br></div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<div>\n <p>\n  <br>\n  Foo\n </p>\n <br>\n</div>", doc.body().html());
+        // br gets wrapped
+    }
+
+    @Test
+    public void testPreformatFlowsToChildTextNodes() {
+        String html = "<div><pre>One\n<span>\nTwo</span>\n <span>  \nThree</span>\n <span>Four <span>Five</span>\n  Six\n</pre>";
+        Document doc = Parser.parse(html, "");
+        doc.outputSettings().indentAmount(2).prettyPrint(true);
+
+        Element div = doc.getElementsByTag("div").first();
+        assertNotNull(div);
+        String actual = div.outerHtml();
+        String expect = "<div>\n" +
+                "  <pre>One\n" +
+                "<span>\n" +
+                "Two</span>\n" +
+                " <span>  \n" +
+                "Three</span>\n" +
+                " <span>Four <span>Five</span>\n" +
+                "  Six\n" +
+                "</span></pre>\n" +
+                "</div>";
+        assertEquals(expect, actual);
+
+        String expectText = "One\n" +
+                "\n" +
+                "Two\n" +
+                "   \n" +
+                "Three\n" +
+                " Four Five\n" +
+                "  Six\n";
+        assertEquals(expectText, div.wholeText());
+
+        String expectOwn = "One\n" +
+                "\n" +
+                " \n" +
+                " ";
+        assertEquals(expectOwn, div.child(0).wholeOwnText());
+    }
+
+    @Test
+    public void testInlineInBlockShouldIndent() {
+        // was inconsistent between <div>\n<span> and <div><span> - former would print inline, latter would wrap(!)
+        String html = "<div>One <span>Hello</span><span>!</span></div><div>\n<span>There</span></div><div> <span>Now</span></div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals(
+                "<div>\n" +
+                        " One <span>Hello</span><span>!</span>\n" +
+                        "</div>\n" +
+                        "<div>\n" +
+                        " <span>There</span>\n" +
+                        "</div>\n" +
+                        "<div>\n" +
+                        " <span>Now</span>\n" +
+                        "</div>",
+                doc.body().html());
+    }
+
+    @Test
+    public void testSpanRunsMaintainSpace() {
+        Document doc = Parser.parse("<p><span>One</span>\n<span>Two</span>\n<span>Three</span></p>", "");
+        String text = "One Two Three";
+        Element body = doc.body();
+        assertEquals(text, body.text());
+
+        Element p = doc.getElementsByTag("p").first();
+        String html = p.html();
+        p.html(html);
+        assertEquals(text, body.text());
+
+        assertEquals("<p><span>One</span> <span>Two</span> <span>Three</span></p>", body.html());
+    }
+
+    @Test
+    public void testDoctypeIsPrettyPrinted() {
+        // resolves underlying issue raised in https://github.com/jhy/jsoup/pull/1664
+        Document doc1 = Parser.parse("<!--\nlicense\n-->\n \n<!doctype html>\n<html>", "");
+        Document doc2 = Parser.parse("\n  <!doctype html><html>", "");
+        Document doc3 = Parser.parse("<!doctype html>\n<html>", "");
+        Document doc4 = Parser.parse("\n<!doctype html>\n<html>", "");
+        Document doc5 = Parser.parse("\n<!--\n comment \n -->  <!doctype html>\n<html>", "");
+        Document doc6 = Parser.parse("<!--\n comment \n -->  <!doctype html>\n<html>", "");
+
+        assertEquals("<!--\nlicense\n-->\n<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc1.html());
+        doc1.outputSettings().prettyPrint(false);
+        assertEquals("<!--\nlicense\n--><!doctype html>\n<html><head></head><body></body></html>", doc1.html());
+        // note that the whitespace between the comment and the doctype is not retained, in Initial state
+
+        assertEquals("<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc2.html());
+        assertEquals("<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc3.html());
+        assertEquals("<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc4.html());
+        assertEquals("<!--\n comment \n -->\n<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc5.html());
+        assertEquals("<!--\n comment \n -->\n<!doctype html>\n<html>\n <head></head>\n <body></body>\n</html>", doc6.html());
+    }
+
+    @Test
+    public void testTextNodeInBlockIndent() {
+        String html ="<div>\nmsg \n </div>\n<div>\nmsg \n </div><div><div>msg</div></div><div>msg<p>msg</p></div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals(
+                "<div>msg</div>\n<div>msg</div>\n<div>\n <div>msg</div>\n</div>\n<div>\n msg\n <p>msg</p>\n</div>",
+                doc.body().html()
+        );
+    }
+
+    @Test
+    public void testStripTrailing() {
+        String html = "<p> This <span>is </span>fine. </p>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<p>This <span>is </span>fine.</p>", doc.body().html());
+    }
+
+    @Test
+    public void testElementIndentAndSpaceTrims() {
+        String html = "<body><div> <p> One Two </p> <a>  Hello </a><p>\nSome text \n</p>\n </div>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<div>\n" +
+                " <p>One Two</p>\n" +
+                " <a> Hello </a>\n" +
+                " <p>Some text</p>\n" +
+                "</div>", doc.body().html());
+    }
+
+    @Test
+    public void testDivAInlineable() {
+        String html = "<body><div> <a>Text</a>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<div>\n" +
+                " <a>Text</a>\n" +
+                "</div>", doc.body().html());
+    }
+
+    @Test
+    public void testNoDanglingSpaceAfterCustomElement() {
+        String html = "<bar><p/>\n</bar>";
+        Document doc = Parser.parse(html, "");
+        assertEquals("<bar>\n <p></p>\n</bar>", doc.body().html());
+
+        html = "<foo>\n  <bar /></foo>";
+        doc = Parser.parse(html, "");
+        assertEquals("<foo>\n <bar></bar>\n</foo>", doc.body().html());
+    }
+
+    @Test
+    public void testSpanInBLockTrims() {
+        String html = "<p>Lorem ipsum</p>\n<span>Thanks</span>";
+        Document doc = Parser.parse(html, "");
+        String outHtml = doc.body().html();
+        assertEquals("<p>Lorem ipsum</p>\n<span>Thanks</span>", outHtml);
+    }
+
+    @Test
+    public void testReplaceWithSelf() {
+        Document doc = Parser.parse("<p>One<p>Two", "");
+        Elements ps = doc.getElementsByTag("p");
+        Element first = ps.first();
+
+        assertNotNull(first);
+        first.replaceWith(first);
+        assertEquals(ps.get(1), first.nextSibling());
+        assertEquals("<p>One</p>\n<p>Two</p>", first.parent().html());
+    }
+
+    @Test
+    public void testInsertChildrenValidation() {
+        Document doc = Parser.parse(reference, "");
+        Element div = doc.getElementsByTag("div").first();
+        Throwable ex = assertThrows(ValidationException.class, () -> div.insertChildren(20, new Element("div")));
+        assertEquals("Insert position out of bounds.", ex.getMessage());
+    }
+
+    @Test
+    public void testOrphanSiblings() {
+        Element el = new Element("div");
+        assertEquals(0, el.siblingElements().size());
+        assertEquals(0, el.nextElementSiblings().size());
+        assertEquals(0, el.previousElementSiblings().size());
+        assertNull(el.nextElementSibling());
+        assertNull(el.previousElementSibling());
+    }
+
+    @Test
+    public void testDataInCdataNode() {
+        Element el = new Element("div");
+        CDataNode cdata = new CDataNode("Some CData");
+        el.appendChild(cdata);
+        assertEquals("Some CData", el.data());
+    }
+
+    @Test
+    public void testOuterHtmlAppendable() {
+        // tests not string builder flow
+        Document doc = Parser.parse("<div>One</div>", "");
+        StringBuffer buffer = new StringBuffer();
+        doc.body().outerHtml(buffer);
+        assertEquals("<body>\n <div>One</div>\n</body>", buffer.toString());
+        StringBuilder builder = new StringBuilder();
+        doc.body().outerHtml(builder);
+        assertEquals("<body>\n <div>One</div>\n</body>", builder.toString());
+    }
+
+    @Test
+    public void testRubyInline() {
+        String html = "<ruby>T<rp>(</rp><rtc>!</rtc><rt>)</rt></ruby>";
+        Document doc = Parser.parse(html, "");
+        assertEquals(html, doc.body().html());
+    }
+
+    @Test
+    public void testNestedFormatAsInlinePrintsAsBlock() {
+        String html = "        <table>\n" +
+                "            <tr>\n" +
+                "                <td>\n" +
+                "                    <p style=\"display:inline;\">A</p>\n" +
+                "                    <p style=\"display:inline;\">B</p>\n" +
+                "                </td>\n" +
+                "            </tr>\n" +
+                "        </table>";
+        Document doc = Parser.parse(html, "");
+        String out = doc.body().html();
+        assertEquals("<table>\n" +
+                " <tbody>\n" +
+                "  <tr>\n" +
+                "   <td>\n" +
+                "    <p style=\"display:inline;\">A</p>\n" +
+                "    <p style=\"display:inline;\">B</p>\n" +
+                "   </td>\n" +
+                "  </tr>\n" +
+                " </tbody>\n" +
+                "</table>", out);
+    }
+
+    @Test
+    public void testDetachesEmptyChildren() {
+        String html = "<div><p>One<p>Two</p>Three</div>";
+        Document doc = Parser.parse(html, "");
+        Element div = doc.getElementsByTag("div").first();
+        assertEquals(3, div.childNodeSize());
+
+        List<Node> childNodes = div.childNodes();
+
+        div.empty();
+        assertEquals(0, div.childNodeSize());
+        assertEquals(3, childNodes.size()); // copied before removing
+        for (Node childNode : childNodes) {
+            assertNull(childNode.parentNode);
+        }
+
+        Element p = (Element) childNodes.get(0);
+        assertEquals(p, p.childNode(0).parentNode()); // TextNode "One" still has parent p, as detachment is only on div element
+    }
+
+    @Test
+    public void testEmptyAndAddPreviousChild() {
+        String html = "<div><p>One<p>Two<p>Three</div>";
+        Document doc = Parser.parse(html, "");
+        Element div = doc.getElementsByTag("div").first();
+        Element p = div.getElementsByTag("p").first();
+        div
+                .empty()
+                .appendChild(p);
+
+        assertEquals("<p>One</p>", div.html());
+    }
+
+    @Test
+    public void testEmptyAndAddPreviousDescendant() {
+        String html = "<header><div><p>One<p>Two<p>Three</div></header>";
+        Document doc = Parser.parse(html, "");
+        Element header = doc.getElementsByTag("header").first();
+        Element p = header.getElementsByTag("p").first();
+        header
+                .empty()
+                .appendChild(p);
+
+        assertEquals("<p>One</p>", header.html());
+    }
+
+    @Test
+    public void testXmlSyntaxSetsEscapeMode() {
+        String html = "Foo&nbsp;&Succeeds;";
+        Document doc = Parser.parse(html, "");
+        doc.outputSettings().charset("ascii"); // so we can see the zws
+        assertEquals("Foo&nbsp;&#x227b;", doc.body().html());
+
+        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml);
+        String out = doc.body().html();
+        assertEquals("Foo&#xa0;&#x227b;", out);
+
+        // can set back if desired
+        doc.outputSettings().escapeMode(Entities.EscapeMode.extended);
+        assertEquals("Foo&nbsp;&succ;", doc.body().html()); // succ is alias for Succeeds, and first hit in entities
+    }
+
+    @Test
+    public void testAttribute() {
+        String html = "<p CLASS='yes'>One</p>";
+        Document doc = Parser.parse(html, "");
+        Element p = doc.getElementsByTag("p").first();
+        Attribute attr = p.attribute("class"); // HTML parse lower-cases names
+        assertNotNull(attr);
+        assertEquals("class", attr.getKey());
+        assertEquals("yes", attr.getValue());
+        assertFalse(attr.sourceRange().nameRange().start().isTracked()); // tracking disabled
+
+        assertNull(p.attribute("CLASS")); // no such key
+
+        attr.setKey("CLASS"); // set preserves input case
+        attr.setValue("YES");
+
+        assertEquals("<p CLASS=\"YES\">One</p>", p.outerHtml());
+        assertEquals("CLASS=\"YES\"", attr.html());
+    }
+
+    @Test
+    public void testHtmlToXmlNormalizes() {
+        String in = "<p\u226F\u0322>One</p\u226F\u0322>";
+        Document doc = Parser.parse(in, "");
+        doc.outputSettings().prettyPrint(false);
+        String html = doc.body().html();
+        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml);
+        String xml = doc.body().html();
+        assertEquals("<p≯̢>One</p≯̢>", html);
+        assertEquals("<p_>One</p_>", xml);
+    }
+
+    @Test
+    public void testAsList() {
+        Document doc = Parser.parse("<p id=1>One</p><p>Two</p><p>Three</p>", "");
+        Elements els = doc.getElementsByTag("p");
+        ArrayList<Element> list = els.asList();
+        assertEquals(els.size(), list.size());
+
+        // does not modify backing DOM
+        list.remove(0);
+        assertEquals(3, els.size());
+        assertEquals(2, list.size());
+
+        Element el = Html5Util.selectFirstElement(doc, "//*[@id='1']");  // doc.expectFirst("#1");
+        assertSame(doc, el.ownerDocument());
+    }
+
+    @Test
+    public void testDeselect() {
+        Document doc = Parser.parse("<div><p>One</p><p>Two</p><p>Three</p></div>", "");
+        Elements els = doc.getElementsByTag("p");
+        Element parent = doc.getElementsByTag("div").first();
+
+        Element removedByIndex = els.deselect(1);
+        assertEquals("Two", removedByIndex.text());
+        assertEquals(2, els.size());
+        assertEquals(3, parent.childrenSize());
+
+        Element toRemove = Html5Util.selectFirstElement(doc, "//p[contains(text(), 'Three')]");
+        boolean removedByObject = els.deselect(toRemove);
+        assertTrue(removedByObject);
+        assertEquals(1, els.size());
+        assertEquals(3, parent.childrenSize());
+    }
+
+    @Test
+    public void testSetTextOnSvgScriptSetsDataNode() {
+        // calling .text() on svg script will create a datanode, as defined in TagSet
+        String html = "<svg><script></script></svg>";
+        Document doc = Parser.parse(html, "");
+        Element script = doc.getElementsByTag("script").first();
+        script.text("a < b");
+        assertEquals("<script>a < b</script>", script.outerHtml()); // not encoded
+        assertEquals("a < b", script.data());
+    }
+
+    @Test
+    public void testChildByIndex() {
+        // uncached, cached paths
+        Document doc = Parser.parse("<div>One <p>Two</p> Three <p>Four</p> Five <p>Six</p>", "");
+        Element el = doc.getElementsByTag("div").first();
+
+        // uncached
+        Element p0 = el.child(0);
+        Element p1 = el.child(1);
+        Element p2 = el.child(2);
+        assertNull(el.cachedChildren());
+
+        assertEquals("Two", p0.text());
+        assertEquals("Four", p1.text());
+        assertEquals("Six", p2.text());
+
+        // cached
+        Elements children = el.children();
+        assertNotNull(el.cachedChildren());
+        assertSame(p0, el.child(0));
+        assertSame(p1, el.child(1));
+        assertSame(p2, el.child(2));
+    }
+
+    @Test
+    public void testChildThrowsIndexOutOfBoundsWhenCachedChildrenIsNull() {
+        Element el = Parser.parse("<div><p>One</p></div>", "").getElementsByTag("div").first();
+        assertNull(el.cachedChildren());
+        Exception exception = assertThrows(IndexOutOfBoundsException.class, () -> {
+            el.child(5);
+        });
+        assertTrue(exception.getMessage().contains("No child at index: 5"));
+    }
+
+    @Test
+    public void testChildrenSizeUncachedAndCached() {
+        Element el = Parser.parse("<div>One <p>Two</p> Three <p>Four</p> Five <p>Six</p>", "").getElementsByTag("div").first();
+
+        // uncached
+        assertNull(el.cachedChildren());
+        assertEquals(3, el.childrenSize());
+        // gets cached. As we have to iter elements anyway, might as well make and cache the list, so later child(i) is fast.
+        // supports for(i=0;i<el.childrenSize()){child=el.child(i)} case. (But better just to for el.children() ).
+        assertNotNull(el.cachedChildren());
+
+        el = Parser.parse("<div>One <p>Two</p> Three <p>Four</p> Five <p>Six</p> <b></b>", "").getElementsByTag("div").first();
+        assertNull(el.cachedChildren());
+        el.children();
+        assertNotNull(el.cachedChildren());
+        assertEquals(4, el.childrenSize());
+
+        Element empty = el.getElementsByTag("b").first();
+        assertEquals(0, empty.childrenSize());
+        assertNull(empty.cachedChildren()); // 0 node fast path, does not create list
+    }
+
+    @Test
+    public void testReplaceInvalidates() {
+        String html = "<div>test</div>";
+        Document doc = Parser.parseBodyFragment(html, "");
+        Element div = doc.getElementsByTag("div").first();
+
+        // Cached
+        Elements divChildren = div.children(); // 0 child elements, 1 node
+        int origCount = divChildren.size();
+
+        // Modify child
+        TextNode text = (TextNode) div.childNode(0);
+        Element p = doc.createElement("p");
+        text.replaceWith(p);
+        p.appendChild(text);
+
+        int reported = div.childrenSize(); // invalidated ^^
+        long actualSize = div.childNodes().stream().filter(node -> node instanceof Element).count();
+
+        assertEquals(0, origCount);
+        assertEquals(1, actualSize);
+        assertEquals(1, reported); // was 0 via cache
+    }
+
+    @Test
+    public void testHtmlVoidPrintOmitsDomChildren() {
+        Document doc = new Document("");
+        doc.outputSettings().prettyPrint(false);
+        Element span = new Element("span");
+        Element br = new Element("br");
+        br.appendElement("a").text("hidden");
+        span.appendChild(br);
+        span.appendElement("b").text("shown");
+        doc.appendChild(span);
+
+        assertEquals(1, br.childNodeSize());
+        assertEquals("", br.html());
+        assertEquals("<br>", br.outerHtml());
+        assertEquals("<br><b>shown</b>", span.html());
+        assertEquals("<span><br><b>shown</b></span>", span.outerHtml());
+
+        doc.outputSettings().syntax(Document.OutputSettings.Syntax.xml);
+        assertEquals("<a>hidden</a>", br.html());
+        assertEquals("<br><a>hidden</a></br>", br.outerHtml());
+        assertEquals("<span><br><a>hidden</a></br><b>shown</b></span>", span.outerHtml());
+    }
+
+    @Test
+    public void testForeignElementWithVoidNameRetainsChildren() {
+        Document doc = new Document("");
+        doc.outputSettings().prettyPrint(false);
+        Element foreignBr = new Element("br", Parser.NamespaceSvg);
+        foreignBr.appendElement("a").text("kept");
+        doc.appendChild(foreignBr);
+
+        assertEquals("<a>kept</a>", foreignBr.html());
+        assertEquals("<br><a>kept</a></br>", foreignBr.outerHtml());
     }
 }
