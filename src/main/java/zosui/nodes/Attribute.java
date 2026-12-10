@@ -59,7 +59,7 @@ public class Attribute implements Cloneable, Attr  {
      * @see #createFromEncoded*/
     public Attribute(String key, @Nullable String val, @Nullable Attributes parent) {
         Validate.notNull(key);
-        key = key.trim();
+        key = StringUtil.trimAsciiWhitespace(key);
         Validate.notEmpty(key); // trimming could potentially make empty, so validate here
         this.key = key;
         this.val = val;
