@@ -1232,6 +1232,7 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
      */
     @Override
     public Element empty() {
+        if (childNodes.isEmpty()) return this;
         // Detach each of the children -> parent links:
         int size = childNodes.size();
         for (int i = 0; i < size; i++)
