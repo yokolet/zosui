@@ -774,6 +774,13 @@ public class Attributes implements Iterable<Attribute>, Cloneable, NamedNodeMap 
             return oldValue;
         }
 
+        @Override
+        public String get(Object key) {
+            if (!(key instanceof String)) { return null;}
+            String dataKey = dataKey((String) key);
+            return attributes.get(dataKey);
+        }
+
         private class EntrySet extends AbstractSet<Attribute> {
 
             @Override
