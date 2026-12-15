@@ -9,8 +9,11 @@ import org.xml.sax.SAXException;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.xpath.*;
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.URI;
+import java.net.URISyntaxException;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -430,6 +433,56 @@ public class DocumentTest {
         } catch (IOException e) {
             throw new RuntimeException(e);
         } catch (SAXException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testSetBaseURI() {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        String html = "<html><head></head><body><a href='./one/two.html'>One</a></body></html>";
+        String baseURI = "http://example.com";
+
+        try {
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            InputSource inputSource = new InputSource(new StringReader(html));
+            inputSource.setSystemId(baseURI);
+            document = builder.parse(inputSource);
+            assertEquals(baseURI, document.getBaseURI());
+            assertFalse(document.hasAttributes());
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    @Test
+    public void testGetAttributeValueWithBaseURI() {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        String html = "<html><head></head><body><a href='./one/two.html'>One</a></body></html>";
+        String baseURI = "http://example.com";
+
+        try {
+            DocumentBuilder builder = factory.newDocumentBuilder();
+            InputSource inputSource = new InputSource(new StringReader(html));
+            inputSource.setSystemId(baseURI);
+            document = builder.parse(inputSource);
+
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//a[@href]");
+            Node node = (Node) expression.evaluate(document, XPathConstants.NODE);
+            Attr attribute = (Attr) node.getAttributes().getNamedItem("href");
+            String href = attribute.getNodeValue();
+            assertEquals("./one/two.html", href);
+            URI base = new URI(document.getBaseURI());
+            URI resolvedUri = base.resolve(href);
+            assertEquals("http://example.com/one/two.html", resolvedUri.toString());
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            throw new RuntimeException(e);
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        } catch (URISyntaxException e) {
             throw new RuntimeException(e);
         }
     }
