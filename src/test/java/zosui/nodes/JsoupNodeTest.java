@@ -14,7 +14,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 import static zosui.parser.Parser.*;
 
-public class NodeTest {
+public class JsoupNodeTest {
     @Test
     public void testHandlesBaseUri() {
         Tag tag = Tag.valueOf("a");
