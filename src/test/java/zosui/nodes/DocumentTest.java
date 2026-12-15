@@ -7,6 +7,8 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import zosui.parser.Parser;
 
+import javax.xml.xpath.*;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class DocumentTest {
@@ -380,5 +382,33 @@ public class DocumentTest {
         Node renamed = base.renameNode(attribute, null, "height");
         assertInstanceOf(Attr.class, img.getAttributes().getNamedItem("height"));
         assertEquals(img, ((Attr)renamed).getOwnerElement());
+    }
+
+    @Test
+    public void testSetBaseURI() {
+        String html = "<html><head></head><body><a href='./one/two.html'>One</a></body></html>";
+        String baseURI = "http://example.com";
+
+        Document document = getParser().parseInput(html, baseURI);
+        assertEquals(baseURI, document.getBaseURI());
+        assertFalse(document.hasAttributes());
+    }
+
+    @Test
+    public void testGetAttributeValueWithBaseURI() {
+        String html = "<html><head></head><body><a href='./one/two.html'>One</a></body></html>";
+        String baseURI = "http://example.com";
+
+        Document document = getParser().parseInput(html, baseURI);
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//a[@href]");
+            Node node = (Node) expression.evaluate(document, XPathConstants.NODE);
+            Attr attribute = (Attr) node.getAttributes().getNamedItem("href");
+            assertEquals("./one/two.html", attribute.getNodeValue());
+            assertEquals("http://example.com/one/two.html", ((zosui.nodes.Element)node).absUrl("href"));
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        }
     }
 }
