@@ -90,4 +90,8 @@ public class Comment extends LeafNode implements org.w3c.dom.Comment {
             return (XmlDeclaration) nodes.get(0);
         return null;
     }
+
+    public boolean hasAttributesInner() {
+        return value instanceof Attributes;
+    }
 }

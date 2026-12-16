@@ -142,6 +142,10 @@ public class ProcessingInstruction extends LeafNode implements org.w3c.dom.Proce
         return this;
     }
 
+    public boolean hasAttributesInner() {
+        return value instanceof Attributes;
+    }
+
     @Override void outerHtmlHead(QuietAppendable accum, Document.OutputSettings out) {
         String data = hasAttributes() ? data(out) : coreValue();
         accum.append("<?").append(target);

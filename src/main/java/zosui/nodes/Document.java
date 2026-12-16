@@ -581,6 +581,9 @@ public class Document extends Element implements org.w3c.dom.Document {
         return decl;
     }
 
+    public boolean hasAttributesInner() {
+        return attributes != null;
+    }
 
     /**
      * A Document's output settings control the form of the text() and html() methods.

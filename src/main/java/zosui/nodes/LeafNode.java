@@ -66,6 +66,9 @@ public abstract class LeafNode extends Node implements CharacterData {
         return value instanceof Attributes;
     }
 
+    // To solve a conflict with the DOM's hasAttributes method, some classes implements this method.
+    public abstract boolean hasAttributesInner();
+
     @Override
     public final Attributes attributes() {
         ensureAttributes();
@@ -185,7 +188,7 @@ public abstract class LeafNode extends Node implements CharacterData {
         LeafNode clone = (LeafNode) super.doClone(parent);
 
         // Object value could be plain string, tracked string, or attributes - need to clone.
-        if (hasAttributes())
+        if (hasAttributesInner())
             clone.value = ((Attributes) value).clone();
         else if (value instanceof TrackedValue)
             clone.value = ((TrackedValue) value).copy();

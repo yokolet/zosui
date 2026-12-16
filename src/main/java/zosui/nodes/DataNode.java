@@ -73,4 +73,8 @@ public class DataNode extends LeafNode {
     public DataNode clone() {
         return (DataNode) super.clone();
     }
+
+    public boolean hasAttributesInner() {
+        return hasAttributes();
+    }
 }

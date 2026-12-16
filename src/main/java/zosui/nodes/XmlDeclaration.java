@@ -98,4 +98,8 @@ public class XmlDeclaration extends LeafNode {
     public XmlDeclaration clone() {
         return (XmlDeclaration) super.clone();
     }
+
+    public boolean hasAttributesInner() {
+        return hasAttributes();
+    }
 }

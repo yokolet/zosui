@@ -14,10 +14,7 @@ public class JsoupLeafNodeTest {
         // test to make sure we're not setting attributes on all nodes right away
         String body = "<p>One <!-- Two --> Three<![CDATA[Four]]></p>";
         Document doc = Parser.parse(body, "https://example.com/");
-        // From the DOM point of view, Document doesn't have an attribute.
-        // To keep consistency with DOM API, Document's hasAttribute() method returns false always.
-        //assertTrue(hasAnyAttributes(doc)); // should have one - the base uri on the doc
-        assertFalse(hasAnyAttributes(doc)); // should have one - the base uri on the doc
+        assertTrue(hasAnyAttributes(doc)); // should have one - the base uri on the doc
 
         assertFalse(hasAnyAttributes(Parser.parse("<div>None</div>", ""))); // no base uri
 
@@ -55,7 +52,15 @@ public class JsoupLeafNodeTest {
         node.filter(new NodeFilter() {
             @Override
             public FilterResult head(Node node, int depth) {
-                if (node.hasAttributes()) {
+                boolean nodeWithAttributes = switch (node.nodeName()) {
+                    case "#document" -> ((Document) node).hasAttributesInner();
+                    case "#comment" -> ((Comment) node).hasAttributesInner();
+                    case "#doctype" -> ((DocumentType)node).hasAttributesInner();
+                    case "#processing-instruction" -> ((ProcessingInstruction)node).hasAttributesInner();
+                    case "#text" -> ((TextNode) node).hasAttributesInner();
+                    default -> node.hasAttributes();
+                };
+                if (nodeWithAttributes) {
                     found[0] = true;
                     return FilterResult.STOP;
                 } else {

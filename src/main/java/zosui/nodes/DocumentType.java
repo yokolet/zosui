@@ -102,6 +102,10 @@ public class DocumentType extends LeafNode implements org.w3c.dom.DocumentType {
         return "#doctype";
     }
 
+    public boolean hasAttributesInner() {
+        return value instanceof Attributes;
+    }
+
     @Override
     void outerHtmlHead(QuietAppendable accum, Document.OutputSettings out) {
         if (out.syntax() == Syntax.html && !has(PublicId) && !has(SystemId)) {

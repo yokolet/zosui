@@ -118,6 +118,10 @@ public class TextNode extends LeafNode implements Text {
         return (TextNode) super.clone();
     }
 
+    public boolean hasAttributesInner() {
+        return value instanceof Attributes;
+    }
+
     /**
      * Create a new TextNode from HTML encoded (aka escaped) data.
      * @param encodedText Text containing encoded HTML (e.g. {@code &lt;})
