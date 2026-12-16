@@ -1,8 +1,10 @@
 package zosui.nodes;
 
 import org.junit.jupiter.api.Test;
+import zosui.helper.Html5Util;
 import zosui.helper.TextUtil;
 import zosui.helper.ValidationException;
+import zosui.internal.StringUtil;
 import zosui.parser.Parser;
 
 import java.util.List;
@@ -142,13 +144,101 @@ public class JsoupTextNodeTest {
         assertEquals("xxx", y.text());
     }
 
-//    @Test
-//    public void testCloneAfterAttributesHit() {
-//        TextNode x = new TextNode("zzz");
-//        x.attributes(); // moves content from leafnode value to attributes, which were missed in clone
-//        TextNode y = x.clone();
-//        y.text("xxx");
-//        assertEquals("zzz", x.text());
-//        assertEquals("xxx", y.text());
-//    }
+    @Test
+    public void testCloneAfterAttributesHit() {
+        TextNode x = new TextNode("zzz");
+        x.attributes(); // moves content from leafnode value to attributes, which were missed in clone
+        TextNode y = x.clone();
+        y.text("xxx");
+        assertEquals("zzz", x.text());
+        assertEquals("xxx", y.text());
+    }
+
+    @Test
+    public void testHasTextWhenIterating() {
+        Document doc = Parser.parse("<div>One <p>Two <p>Three", "");
+        boolean foundFirst = false;
+        for (Element el : doc.getAllElements()) {
+            for (Node node : el.childNodes()) {
+                if (node instanceof TextNode) {
+                    TextNode textNode = (TextNode) node;
+                    assertFalse(StringUtil.isBlank(textNode.text()));
+                    if (!foundFirst) {
+                        foundFirst = true;
+                        assertEquals("One ", textNode.text());
+                        assertEquals("One ", textNode.getWholeText());
+                    }
+                }
+            }
+        }
+        assertTrue(foundFirst);
+    }
+
+    @Test
+    public void testCreateFromEncoded() {
+        TextNode tn = TextNode.createFromEncoded("&lt;One&gt;");
+        assertEquals("<One>", tn.text());
+    }
+
+    @Test
+    public void testNormalizeWhiteSpace() {
+        assertEquals(" One Two ", TextNode.normaliseWhitespace("  One \n Two\n"));
+    }
+
+    @Test
+    public void testStripLeadingWhitespace() {
+        assertEquals("One Two  ", TextNode.stripLeadingWhitespace("\n One Two  "));
+    }
+
+    @Test
+    public void testLeafNodeAttributes() {
+        TextNode t = new TextNode("First");
+
+        // will hit the !hasAttributes flow
+        t.attr(t.nodeName(), "One");
+        assertEquals("One", t.attr(t.nodeName()));
+        assertFalse(t.hasAttributes());
+
+        Attributes attr = t.attributes();
+        assertEquals(1, attr.asList().size()); // vivifies 'One' as an attribute
+        assertEquals("One", attr.get(t.nodeName()));
+        t.coreValue("Two");
+        assertEquals("Two", t.text());
+
+        // arbitrary attributes
+        assertFalse(t.hasAttr("foo"));
+        t.attr("foo", "bar");
+        assertTrue(t.hasAttr("foo"));
+        t.removeAttr("foo");
+        assertFalse(t.hasAttr("foo"));
+
+        assertEquals("", t.baseUri());
+        t.attr("href", "/foo.html");
+        assertEquals("", t.absUrl("href")); // cannot abs
+
+        Element p = new Element("p");
+        p.doSetBaseUri("https://example.com/");
+        p.appendChild(t);
+        assertEquals("https://example.com/foo.html", t.absUrl("href"));
+
+        assertEquals(0, t.childNodeSize());
+        assertSame(t, t.empty());
+        assertEquals(0, t.ensureChildNodes().size());
+
+        TextNode clone = t.clone();
+        assertTrue(t.hasSameValue(clone));
+        assertEquals("/foo.html", clone.attr("href"));
+        assertEquals("Two", clone.text());
+    }
+
+    @Test
+    public void teestParentElement() {
+        Document doc = Parser.parse("<p>Text</p>", "");
+        TextNode text = (TextNode) Html5Util.selectElements(doc, "//text()").item(0);
+        assertNotNull(text);
+        Element p = text.parent();
+        assertNotNull(p);
+        p = text.parentElement();
+        assertNotNull(p);
+    }
 }
