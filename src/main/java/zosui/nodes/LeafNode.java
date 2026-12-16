@@ -10,6 +10,7 @@ import org.w3c.dom.NodeList;
 
 import zosui.helper.Validate;
 import zosui.internal.QuietAppendable;
+import zosui.internal.StringUtil;
 
 /**
  A node that does not hold any children. E.g.: {@link TextNode}, {@link DataNode}, {@link Comment}.
@@ -77,7 +78,7 @@ public abstract class LeafNode extends Node implements CharacterData {
 
     /** Expands this leaf's compact value into attribute storage when needed. */
     final void ensureAttributes() {
-        if (!hasAttributes()) {
+        if (!hasAttributesInner()) {
             String coreValue = coreValue();
             Range.Spans rangeSpans = spans();
             Attributes attributes = newAttributes(coreValue);
@@ -121,14 +122,21 @@ public abstract class LeafNode extends Node implements CharacterData {
 
     @Override
     public String attr(String key) {
-        if (!hasAttributes())
+        if (!hasAttributesInner())
             return nodeName().equals(key) ? coreValue() : EmptyString;
-        return super.attr(key);
+
+        Validate.notNull(key);
+        String val = attributes().getIgnoreCase(key);
+        if (val.length() > 0)
+            return val;
+        else if (key.startsWith("abs:"))
+            return absUrl(key.substring("abs:".length()));
+        else return "";
     }
 
     @Override
     public Node attr(String key, String value) {
-        if (!hasAttributes() && key.equals(nodeName())) {
+        if (!hasAttributesInner() && key.equals(nodeName())) {
             this.value = value;
         } else {
             ensureAttributes();
@@ -138,21 +146,37 @@ public abstract class LeafNode extends Node implements CharacterData {
     }
 
     @Override
-    public boolean hasAttr(String key) {
+    public boolean hasAttr(String attributeKey) {
         ensureAttributes();
-        return super.hasAttr(key);
+        Validate.notNull(attributeKey);
+        if (!hasAttributesInner())
+            return false;
+
+        if (attributeKey.startsWith("abs:")) {
+            String key = attributeKey.substring("abs:".length());
+            if (attributes().hasKeyIgnoreCase(key) && !absUrl(key).isEmpty())
+                return true;
+        }
+        return attributes().hasKeyIgnoreCase(attributeKey);
     }
 
     @Override
     public Node removeAttr(String key) {
         ensureAttributes();
-        return super.removeAttr(key);
+        Validate.notNull(key);
+        if (hasAttributesInner())
+            attributes().removeIgnoreCase(key);
+        return this;
     }
 
     @Override
     public String absUrl(String key) {
         ensureAttributes();
-        return super.absUrl(key);
+        Validate.notEmpty(key);
+        if (!(hasAttributesInner() && attributes().hasKeyIgnoreCase(key))) // not using hasAttr, so that we don't recurse down hasAttr->absUrl
+            return "";
+
+        return StringUtil.resolve(baseUri(), attributes().getIgnoreCase(key));
     }
 
     @Override
