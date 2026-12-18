@@ -1,6 +1,8 @@
 package zosui.nodes;
 
+import org.w3c.dom.DOMException;
 import zosui.helper.Validate;
+import zosui.helper.ValidationException;
 import zosui.internal.QuietAppendable;
 import zosui.internal.StringUtil;
 import zosui.parser.Parser;
@@ -29,8 +31,15 @@ public class ProcessingInstruction extends LeafNode implements org.w3c.dom.Proce
     }
 
     // methods of org.w3c.dom.ProcessingInstruction
-    @Override public String getNodeName() { return nodeName(); }
-    @Override public String getNodeValue() { return nodeValue(); }
+    @Override public String getNodeName() { return target(); }
+    @Override public String getNodeValue() { return data(); }
+    @Override public void setNodeValue(String newValue) throws DOMException {
+        try {
+            data(newValue);
+        } catch (ValidationException e) {
+            throw new DOMException(DOMException.NO_MODIFICATION_ALLOWED_ERR, e.getMessage());
+        }
+    }
     @Override public short getNodeType() { return Node.PROCESSING_INSTRUCTION_NODE; }
     @Override public String getTextContent() { return nodeValue(); }
     @Override public String getTarget() { return target; }
