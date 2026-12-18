@@ -163,7 +163,10 @@ public class Document extends Element implements org.w3c.dom.Document {
         throw new DOMException(DOMException.NOT_SUPPORTED_ERR, "Document's createCDATASection will be implemented");
     }
     @Override public ProcessingInstruction createProcessingInstruction(String target, String data) {
-        throw new DOMException(DOMException.NOT_SUPPORTED_ERR, "Document's createProcessingInstruction will be implemented");
+        zosui.nodes.ProcessingInstruction node = new zosui.nodes.ProcessingInstruction(target, data);
+        node.ownerDocument = this;
+        node.setBaseUri(baseUri());
+        return node;
     }
     @Override public Attr createAttribute(String name) throws DOMException {
         throw new DOMException(DOMException.NOT_SUPPORTED_ERR, "Document's createAttribute will be implemented");
