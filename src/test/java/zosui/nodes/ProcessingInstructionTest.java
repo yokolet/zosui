@@ -1,7 +1,6 @@
 package zosui.nodes;
 
 import org.junit.jupiter.api.BeforeAll;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.DOMException;
 import org.w3c.dom.NodeList;
@@ -52,7 +51,7 @@ public class ProcessingInstructionTest {
         }
     }
 
-    private static ProcessingInstruction findProcessingInstruction(Document document, String target) {
+    private static ProcessingInstruction findFirstPIForTarget(Document document, String target) {
         try {
             XPath xPath = XPathFactory.newInstance().newXPath();
             XPathExpression expression = xPath.compile("//processing-instruction()");
@@ -71,13 +70,13 @@ public class ProcessingInstructionTest {
 
     @Test
     public void testGetNodeName() {
-        ProcessingInstruction pi = findProcessingInstruction(document, "marker");
+        ProcessingInstruction pi = findFirstPIForTarget(document, "marker");
         assertEquals("marker", pi.getNodeName());
     }
 
     @Test
     public void testGetNodeValue() {
-        ProcessingInstruction pi = findProcessingInstruction(document, "marker");
+        ProcessingInstruction pi = findFirstPIForTarget(document, "marker");
         assertEquals("name=\"country-options\"", pi.getNodeValue());
     }
 
@@ -92,13 +91,13 @@ public class ProcessingInstructionTest {
 
     @Test
     public void testGetNodeType() {
-        org.w3c.dom.ProcessingInstruction pi = findProcessingInstruction(document, "marker");
+        org.w3c.dom.ProcessingInstruction pi = findFirstPIForTarget(document, "marker");
         assertEquals(org.w3c.dom.Node.PROCESSING_INSTRUCTION_NODE, pi.getNodeType());
     }
 
     @Test
     public void testGetParentNode() {
-        org.w3c.dom.ProcessingInstruction pi = findProcessingInstruction(document, "marker");
+        org.w3c.dom.ProcessingInstruction pi = findFirstPIForTarget(document, "marker");
         org.w3c.dom.Element parent = (Element) pi.getParentNode();
         assertEquals("select", parent.getNodeName());
 
@@ -108,20 +107,20 @@ public class ProcessingInstructionTest {
 
     @Test
     public void testGetChildNodes() {
-        org.w3c.dom.ProcessingInstruction pi = findProcessingInstruction(document, "marker");
+        org.w3c.dom.ProcessingInstruction pi = findFirstPIForTarget(document, "marker");
         NodeList nodeList = pi.getChildNodes();
         assertEquals(0, nodeList.getLength());
     }
 
     @Test
     public void testGetFirstChild() {
-        ProcessingInstruction pi = findProcessingInstruction(document, "custom-target");
+        ProcessingInstruction pi = findFirstPIForTarget(document, "custom-target");
         assertNull(pi.getFirstChild());
     }
 
     @Test
     public void testGetLastChild() {
-        org.w3c.dom.ProcessingInstruction pi = findProcessingInstruction(document, "custom-target");
+        org.w3c.dom.ProcessingInstruction pi = findFirstPIForTarget(document, "custom-target");
         assertNull(pi.getLastChild());
     }
 
@@ -135,7 +134,7 @@ public class ProcessingInstructionTest {
     @Test
     public void testGetPreviousSibling() {
         Document doc = Parser.parse(str, "");
-        org.w3c.dom.ProcessingInstruction pi = findProcessingInstruction(doc, "another-target");
+        org.w3c.dom.ProcessingInstruction pi = findFirstPIForTarget(doc, "another-target");
         org.w3c.dom.Node previousSibling = pi.getPreviousSibling();
         assertNotNull(previousSibling);
         assertInstanceOf(org.w3c.dom.ProcessingInstruction.class, previousSibling);
