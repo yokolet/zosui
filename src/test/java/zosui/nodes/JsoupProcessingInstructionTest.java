@@ -4,6 +4,9 @@ import org.junit.jupiter.api.Test;
 import zosui.helper.Html5Util;
 import zosui.parser.Parser;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static zosui.nodes.Document.OutputSettings.Syntax.xml;
 
@@ -172,4 +175,43 @@ public class JsoupProcessingInstructionTest {
         assertEquals("<select id=\"countries\"><option>Antigua</option><option>Barbuda</option></select>", select.outerHtml());
     }
 
+    @Test
+    public void testReplaceAllTemplateMarkers() {
+        String html = "<main>" +
+                "<select id=countries><?marker name=country-options?></select>" +
+                "<ul id=animals><?marker name=animal-items?></ul>" +
+                "</main>" +
+                "<template for=animal-items><li>Alpaca</li><li>Bear</li></template>" +
+                "<template for=country-options><option>Antigua</option><option>Barbuda</option></template>";
+        Document document = Parser.parse(html, "");
+        org.w3c.dom.NodeList piList = Html5Util.selectElements(document, "//processing-instruction('marker')");
+        Map<String, ProcessingInstruction> piMap = new HashMap<String, ProcessingInstruction>();
+        for (int i = 0; i < piList.getLength(); i++) {
+            ProcessingInstruction pi = (ProcessingInstruction) piList.item(i);
+            piMap.put(pi.getData(), pi);
+        }
+        org.w3c.dom.NodeList templates = Html5Util.selectElements(document, "//template[@for]");
+        for (int i = 0; i < templates.getLength(); i++) {
+            Element template = (Element) templates.item(i);
+            String data = "name=" + template.attr("for");
+            ProcessingInstruction marker = piMap.get(data);
+            assertNotNull(marker);
+            marker.replaceWith(template);
+            template.unwrap();
+        }
+
+        document.outputSettings().prettyPrint(false);
+        assertEquals("<main><select id=\"countries\"><option>Antigua</option><option>Barbuda</option></select>" +
+                "<ul id=\"animals\"><li>Alpaca</li><li>Bear</li></ul></main>", document.body().html());
+    }
+
+    @Test
+    public void testProcessingInstructionDoesNotMakeAnElementNonEmpty() {
+        Document document = Parser.parse("<div><?target data></div><div>text</div>", "");
+
+        org.w3c.dom.NodeList nodes = Html5Util.selectElements(document, "//div[not(*) and not(text())]");
+        assertEquals(1, nodes.getLength());
+        Node node = (Node)nodes.item(0).getFirstChild();
+        assertTrue(node instanceof ProcessingInstruction);
+    }
 }
