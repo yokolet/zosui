@@ -16,6 +16,8 @@ import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.xpath.*;
 import java.io.IOException;
 import java.io.StringReader;
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -166,5 +168,55 @@ public class ProcessingInstructionTest {
         assertEquals("custom-target", previousSibling.getNodeName());
     }
 
-
+    private String withTemplate = """
+            <root>
+             <main>
+               <select id="countries"><?marker name="country-options"?></select>
+               <ul id="animals"><?marker name="animal-items"?></ul>
+             </main>
+             <template for="animal-items"><li>Alpaca</li><li>Bear</li></template>
+             <template for="country-options"><option>Antigua</option><option>Barbuda</option></template>
+            </root>
+            """;
+    @Test
+    public void testReplaceByTemplate() {
+        Document doc = parseInput(withTemplate);
+        NodeList templates = doc.getElementsByTagName("template");
+        Map<String, Element> templateMap = new HashMap<>();
+        for (int i = 0; i < templates.getLength(); i++) {
+            Element template = (Element) templates.item(i);
+            String data = "name=\"" + template.getAttribute("for") + "\"";
+            templateMap.put(data, template);
+        }
+        try {
+            XPath xPath = XPathFactory.newInstance().newXPath();
+            XPathExpression expression = xPath.compile("//processing-instruction('marker')");
+            NodeList nodeList = (NodeList) expression.evaluate(doc, XPathConstants.NODESET);
+            assertEquals(2, nodeList.getLength());
+            String output = "";
+            for (int i = 0; i < nodeList.getLength(); i++) {
+                ProcessingInstruction pi = (ProcessingInstruction) nodeList.item(i);
+                String data = pi.getData();
+                Element template = templateMap.get(data);
+                assertEquals(2, template.getChildNodes().getLength());
+                Node parent = pi.getParentNode();
+                while (template.hasChildNodes()) {
+                    parent.insertBefore(template.getFirstChild(), pi);
+                }
+                parent.removeChild(pi);
+                template.getParentNode().removeChild(template);
+            }
+            output = Utils.toXmlString(doc);
+            assertFalse(output.contains("template"));
+            assertFalse(output.contains("marker"));
+            assertTrue(output.contains("Antigua"));
+            assertTrue(output.contains("Barbuda"));
+            assertTrue(output.contains("Alpaca"));
+            assertTrue(output.contains("Bear"));
+        } catch (XPathExpressionException e) {
+            throw new RuntimeException(e);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
 }
