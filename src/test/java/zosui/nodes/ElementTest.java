@@ -419,7 +419,7 @@ public class ElementTest {
         org.w3c.dom.Node added = body.appendChild(text);
         assertTrue(added.isSameNode(text));
         String content = body.getTextContent();
-        assertEquals("first second", content);
+        assertEquals("firstsecond", content);
     }
 
     @Test
@@ -439,7 +439,7 @@ public class ElementTest {
             assertTrue(addedNode.isSameNode(text));
 
             String content = body.getTextContent();
-            assertEquals("first second", content);
+            assertEquals("firstsecond", content);
         } catch (ParserConfigurationException | SAXException | IOException e) {
             throw new RuntimeException(e);
         }

@@ -167,6 +167,17 @@ public class NodeTest {
     }
 
     @Test
+    public void getBodyTextContent() {
+        String str = "<html><head></head><body id=\"myBody\"><div class=\"baz\"><a href=\"foo\" class=\"bar\">first</a></div></body></html>";
+        Document document = parseString(str);
+        Element body = (Element) document.getElementsByTagName("body").item(0);
+        Text text = document.createTextNode("second");
+        Node added = body.appendChild(text);
+        String content = body.getTextContent();
+        assertEquals("firstsecond", content);
+    }
+
+    @Test
     public void testSetTextContentToElement() {
         Document document = parseString(html);
         Element div = (Element) findNodes(document.getDocumentElement(), "//div").item(0);

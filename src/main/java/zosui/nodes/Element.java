@@ -147,7 +147,7 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
     }
     @Override public String getLocalName() { return tag.localName(); }
     @Override public String getBaseURI() { return baseUri().equals("") ? null : baseUri().trim(); }
-    @Override public String getTextContent() throws DOMException { return text(); }
+    @Override public String getTextContent() throws DOMException { return text(true); }
     @Override public String lookupPrefix(String namespaceURI) {
         return !noNamespace && tag.namespace().equals(namespaceURI) ? tag.prefix() : null;
     }
@@ -1738,26 +1738,35 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
      */
     public String text() {
         final StringBuilder accum = StringUtil.borrowBuilder();
-        new TextAccumulator(accum).traverse(this);
+        new TextAccumulator(accum, false).traverse(this);
+        return StringUtil.releaseBuilder(accum).trim();
+    }
+
+    String text(boolean isDom) {
+        final StringBuilder accum = StringUtil.borrowBuilder();
+        new TextAccumulator(accum, isDom).traverse(this);
         return StringUtil.releaseBuilder(accum).trim();
     }
 
     private static class TextAccumulator implements NodeVisitor {
         private final StringBuilder accum;
+        private final boolean isDom;
 
-        public TextAccumulator(StringBuilder accum) {
+        public TextAccumulator(StringBuilder accum, boolean isDom) {
             this.accum = accum;
+            this.isDom = isDom;
         }
 
         @Override public void head(Node node, int depth) {
             if (node instanceof TextNode) {
                 TextNode textNode = (TextNode) node;
-                appendNormalisedText(accum, textNode);
+                appendNormalisedText(accum, textNode, isDom);
             } else if (node instanceof Element) {
                 Element element = (Element) node;
                 // add a synthetic space before leading blocks and readable boundaries when text would otherwise run together
-                if (accum.length() > 0 && needsLeadingTextSeparator(element) && !lastCharIsWhitespace(accum))
+                if (accum.length() > 0 && needsLeadingTextSeparator(element) && !lastCharIsWhitespace(accum) && !isDom) {
                     accum.append(' ');
+                }
             }
         }
 
@@ -1768,8 +1777,9 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
                 Node next = node.nextSibling();
                 if (needsTrailingTextSeparator(element) &&
                         (next instanceof TextNode || next instanceof Element && ((Element) next).tag.isInline()) &&
-                        !lastCharIsWhitespace(accum))
+                        !lastCharIsWhitespace(accum) && !isDom) {
                     accum.append(' ');
+                }
             }
 
         }
@@ -1861,19 +1871,22 @@ public class Element extends Node implements Iterable<Element>, org.w3c.dom.Elem
             Node child = childNodes.get(i);
             if (child instanceof TextNode) {
                 TextNode textNode = (TextNode) child;
-                appendNormalisedText(accum, textNode);
+                appendNormalisedText(accum, textNode, false);
             } else if (child.nameIs("br") && !lastCharIsWhitespace(accum)) {
                 accum.append(" ");
             }
         }
     }
 
-    private static void appendNormalisedText(StringBuilder accum, TextNode textNode) {
+    private static void appendNormalisedText(StringBuilder accum, TextNode textNode, boolean isDom) {
         String text = textNode.getWholeText();
-        if (preserveWhitespace(textNode.parentNode) || textNode instanceof CDataNode)
+        if (preserveWhitespace(textNode.parentNode) || textNode instanceof CDataNode) {
             accum.append(text);
-        else
+        } else if (isDom) {
+            StringUtil.appendNormalisedWhitespace(accum, text, true);
+        } else {
             StringUtil.appendNormalisedWhitespace(accum, text, lastCharIsWhitespace(accum));
+        }
     }
 
     static boolean preserveWhitespace(@Nullable Node node) {
