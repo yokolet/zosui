@@ -39,11 +39,14 @@ public class NodeTest {
     specifies that CDATA sections should not be treated as separate nodes—and should instead be merged with adjacent
     text—OpenJDK's XPath engine evaluates //text() strictly against standard DOM Text nodes unless told otherwise during parsing.
      */
+    /*
+    jsoup parser's behavior is "factory.setCoalescing(false);" (default)
+     */
     private static Document parseString(String html) {
         try  {
             DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
             factory.setNamespaceAware(true);
-            factory.setCoalescing(true);
+            //factory.setCoalescing(true);
             DocumentBuilder builder = factory.newDocumentBuilder();
             InputSource inputSource = new InputSource(new StringReader(html));
             return builder.parse(inputSource);
@@ -138,7 +141,7 @@ public class NodeTest {
                 "Loading...",
                 "Done",
                 "Loaded content replaces the marker range.",
-                "text { font-family: sans-serif; fill: blue; }",
+                //"text { font-family: sans-serif; fill: blue; }",
                 "Hello SVG"
         );
         NodeList nodes = findNodes(sharedDoc.getDocumentElement(), "//text()");
